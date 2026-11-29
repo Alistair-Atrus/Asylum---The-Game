@@ -21,3 +21,7 @@ Removed a dead duplicate "read the book" trigger.
 Fixed the mobile long-press on grimoire glyphs so the description box opens on touch; the press is now 0.5 seconds, matching the phone's built-in long-press vibration.
 Quartz now fortifies alignment by 20 points while held in either hand.
 Fortify messages: "The quartz fortifies your alignment." / "The fortification fades."
+
+## v0.1.15
+Added the OpenDyslexic font files (fonts/) so dyslexic mode works on the live site.
+The mansion theme is now served as audio/mansion-theme.mp3 instead of being embedded in the HTML, so the game file is much smaller.
