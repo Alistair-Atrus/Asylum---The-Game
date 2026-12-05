@@ -934,7 +934,9 @@ const ITEMS = {
   red_key: {
     name: "red key",
     take: true,
-    startsIn: null,  // not found anywhere yet — "give red key" for now
+    startsIn: null,  // hidden inside the ballroom organ's A3 pipe —
+                      // found by playing Ballroom Serenade, then
+                      // examining the pipe
     examine: "A small metal key, painted red. It is warm to the touch."
   },
   scrying_orb: {
@@ -1043,6 +1045,34 @@ const ITEMS = {
              "Mansion itself, with lead pipes stretching up to the " +
              "ceiling and wrapping around the walls of the entire " +
              "ballroom. Its ivory keys are slightly yellowed with age."
+  },
+  // the rattling pipe: only noticed after Ballroom Serenade is played
+  // on the organ — the red key is hidden inside it
+  pipe: {
+    name: "pipe",
+    aliases: ["pipes"],
+    take: false,
+    fixedIn: "ballroom",
+    examine: function () {
+      if (!state.flags.organRattle) {
+        return "The organ's lead pipes stretch up to the ceiling and " +
+               "wrap around the walls of the ballroom. Nothing about " +
+               "them stands out.";
+      }
+      if (state.flags.redKeyFound) {
+        return "The pipe is empty now.";
+      }
+      return "You trace the source of the rattling to a particular " +
+             "pipe, corresponding to the note A3. You reach through " +
+             "the opening and feel something metal inside.";
+    },
+    onExamine: function () {
+      if (state.flags.organRattle && !state.flags.redKeyFound) {
+        state.flags.redKeyFound = true;
+        takeItem("red_key");
+        paragraphs("You have found an item: Red Key.", "system");
+      }
+    }
   },
 
   // ---- pool room: the dark bedroom ----
@@ -3852,6 +3882,19 @@ function playSong(id) {
     adjustCP(noise(10));
   }
   paragraphs(sheet.text || ("You play " + sheet.name + "."), "system");
+  // first performance of Ballroom Serenade on the ballroom organ:
+  // the room wakes, and something rattles in a pipe
+  if (id === "ballroom_serenade" && state.roomId === "ballroom" &&
+      !state.flags.organRattle) {
+    state.flags.organRattle = true;
+    paragraphs([
+      "The tone of the room shifts as you play the song, as if all " +
+      "the resident entities of the Mansion had just come alive and " +
+      "began dancing around you.",
+      "As you play, you notice a rattling sound coming from one of " +
+      "the pipes."
+    ], "system");
+  }
   if (sheet.file) setMusic("song_" + id); // room music resumes on exit
 }
 

@@ -25,3 +25,7 @@ Fortify messages: "The quartz fortifies your alignment." / "The fortification fa
 ## v0.1.15
 Added the OpenDyslexic font files (fonts/) so dyslexic mode works on the live site.
 The mansion theme is now served as audio/mansion-theme.mp3 instead of being embedded in the HTML, so the game file is much smaller.
+
+## v0.1.20
+The red key puzzle is solved: playing Ballroom Serenade on the ballroom organ (first time) shifts the tone of the room and reveals a rattling sound from one of the pipes. Examining the pipe traces the rattle to the pipe for the note A3, and the red key is found inside it. The red key unlocks the red door at the end of the Dark Hallway, opening the way to the Scrying Room.
+Version numbering is now unified: local and public builds share the same version number from here on (previously the repo lagged the local numbering by 4, so the repo jumps from v0.1.15 to v0.1.20).
