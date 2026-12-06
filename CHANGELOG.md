@@ -32,3 +32,6 @@ Version numbering is now unified: local and public builds share the same version
 
 ## v0.1.21
 Renamed the Ballroom Serenade audio file from audio/ballroom-serenade.mp3 to audio/ballroom_serenade-organ.mp3 — that file is the organ version, for the ballroom organ. The game now references the new name in both places (the sheet entry and the music map). Most songs will get a distinct audio file per instrument in later chapters, including Astral's Song, under the same song_instrument naming.
+
+## v0.1.22
+Per-instrument audio routing: each song is one sheet music item, and the audio file is resolved by the instrument it's played on. The music map now has one key per song per instrument (song_ballroom_serenade_organ, song_astrals_song_piano), and playSong() only plays when a track exists for that instrument — no fallback to another instrument's file. The organ recording is only ever heard on the ballroom organ; playing Ballroom Serenade on the piano plays no song audio until the piano version arrives. The file: field is gone from the sheet entries — the item carries no audio, it lives entirely in the music map.
