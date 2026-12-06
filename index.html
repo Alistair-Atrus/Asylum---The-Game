@@ -2378,6 +2378,7 @@ function enterRoom(id) {
   arrivalFrom = (prevRoomId && prevRoomId !== id) ? prevRoomId : null;
   if (prevRoomId && prevRoomId !== id) {
     state.path.push(prevRoomId);
+    state.flags.seatedAt = null; // leaving the room means getting up
     const firstVisit = !state.visited.includes(id);
     // a room with a single exit can only ever be left the one way —
     // forced movement is never punished. Otherwise, excessive looping
@@ -3874,6 +3875,18 @@ function playSong(id) {
   // performing a song for the first time — in this room, on this
   // instrument — steadies coherence; repeats earn nothing
   const instr = (state.roomId === "ballroom") ? "organ" : "piano";
+  // sitting down to play: the seat text shows first, unless already seated
+  if (state.flags.seatedAt !== instr) {
+    state.flags.seatedAt = instr;
+    // the song is already chosen, so the seat text ends at the keys / pipes —
+    // no "thinking about what song to play" tail on this path
+    paragraphs(instr === "organ"
+      ? "You take a seat on the velvet bench, letting your eyes wander " +
+        "upward at the enormous pipes."
+      : "You pull back the piano bench and take a seat. It makes an odd " +
+        "sound as you put your weight on it. Your fingers rest " +
+        "comfortably on the cold ivory keys.", "system");
+  }
   const key = id + ":" + state.roomId + ":" + instr;
   if (!state.songsPlayed.includes(key)) {
     state.songsPlayed.push(key);
@@ -4887,11 +4900,13 @@ function handleCommand(raw) {
                    "titled \u201CAstral's Song\u201D.");
       }
       paragraphs(lines, "system");
+      state.flags.seatedAt = "piano";
       if (revealed) collectSheet("astrals_song");
       return;
     }
     if (words.includes("organ")) {
       if (state.roomId !== "ballroom") return say("There is no organ here.", "system");
+      state.flags.seatedAt = "organ";
       return paragraphs("You take a seat on the velvet bench, letting " +
         "your eyes wander upward at the enormous pipes as you think " +
         "about what song you want to play...", "system");
