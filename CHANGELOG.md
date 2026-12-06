@@ -35,3 +35,6 @@ Renamed the Ballroom Serenade audio file from audio/ballroom-serenade.mp3 to aud
 
 ## v0.1.22
 Per-instrument audio routing: each song is one sheet music item, and the audio file is resolved by the instrument it's played on. The music map now has one key per song per instrument (song_ballroom_serenade_organ, song_astrals_song_piano), and playSong() only plays when a track exists for that instrument — no fallback to another instrument's file. The organ recording is only ever heard on the ballroom organ; playing Ballroom Serenade on the piano plays no song audio until the piano version arrives. The file: field is gone from the sheet entries — the item carries no audio, it lives entirely in the music map.
+
+## v0.1.23
+Playing a song seats you at the instrument first: if you play a song without having sat down, the seating text now prints before the song text (piano bench in the Music Room, velvet bench at the ballroom organ). If you already sat down with "play piano" / "play organ", it only prints once. Leaving the room clears it, so it shows again when you return. On the song-first path the seat text is the shortened form — it ends at the keys / pipes, since the song is already chosen and the player isn't thinking about what to play. That way the bench cue (where the Ballroom Serenade sheet music is found) can't be missed.
