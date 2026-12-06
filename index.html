@@ -1294,12 +1294,10 @@ const DRAWERS = {
    played on the music room's piano and the ballroom organ. */
 const SHEETS = {
   astrals_song: {
-    name: "Astral's Song",
-    file: "astrals-song.mp3"
+    name: "Astral's Song"
   },
   ballroom_serenade: {
-    name: "Ballroom Serenade",
-    file: "ballroom_serenade-organ.mp3"
+    name: "Ballroom Serenade"
   }
 };
 
@@ -2087,8 +2085,8 @@ const MUSIC = {
   _default: "mansion-theme.mp3",      // the mansion theme, every room
   _combat: "combat.mp3",              // any combat encounter
   // sheet-music songs (played when the player performs them):
-  song_astrals_song: "astrals-song.mp3",
-  song_ballroom_serenade: "ballroom_serenade-organ.mp3"
+  song_astrals_song_piano: "astrals-song.mp3",
+  song_ballroom_serenade_organ: "ballroom_serenade-organ.mp3"
 };
 
 /* NUMBERED DOORS — set a door's value to "pool" and it draws a random
@@ -3895,7 +3893,8 @@ function playSong(id) {
       "the pipes."
     ], "system");
   }
-  if (sheet.file) setMusic("song_" + id); // room music resumes on exit
+  const trackKey = "song_" + id + "_" + instr;
+  if (MUSIC[trackKey]) setMusic(trackKey); // room music resumes on exit
 }
 
 function renderInventory() {
