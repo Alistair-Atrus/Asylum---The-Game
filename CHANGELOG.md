@@ -38,3 +38,6 @@ Per-instrument audio routing: each song is one sheet music item, and the audio f
 
 ## v0.1.23
 Playing a song seats you at the instrument first: if you play a song without having sat down, the seating text now prints before the song text (piano bench in the Music Room, velvet bench at the ballroom organ). If you already sat down with "play piano" / "play organ", it only prints once. Leaving the room clears it, so it shows again when you return. On the song-first path the seat text is the shortened form — it ends at the keys / pipes, since the song is already chosen and the player isn't thinking about what to play. That way the bench cue (where the Ballroom Serenade sheet music is found) can't be missed.
+
+## v0.1.24
+Lore correction in the Constellations book: the First light of the Constellation of The Serpent marked the dawn of the 1st Cycle of the 1st Age (was: The Eye — old lore, retconned). The list of the 7 constellations is unchanged.
