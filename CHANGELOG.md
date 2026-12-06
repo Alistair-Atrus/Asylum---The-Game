@@ -29,3 +29,6 @@ The mansion theme is now served as audio/mansion-theme.mp3 instead of being embe
 ## v0.1.20
 The red key puzzle is solved: playing Ballroom Serenade on the ballroom organ (first time) shifts the tone of the room and reveals a rattling sound from one of the pipes. Examining the pipe traces the rattle to the pipe for the note A3, and the red key is found inside it. The red key unlocks the red door at the end of the Dark Hallway, opening the way to the Scrying Room.
 Version numbering is now unified: local and public builds share the same version number from here on (previously the repo lagged the local numbering by 4, so the repo jumps from v0.1.15 to v0.1.20).
+
+## v0.1.21
+Renamed the Ballroom Serenade audio file from audio/ballroom-serenade.mp3 to audio/ballroom_serenade-organ.mp3 — that file is the organ version, for the ballroom organ. The game now references the new name in both places (the sheet entry and the music map). Most songs will get a distinct audio file per instrument in later chapters, including Astral's Song, under the same song_instrument naming.
