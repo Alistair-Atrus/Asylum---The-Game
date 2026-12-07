@@ -2086,7 +2086,8 @@ const MUSIC = {
   _combat: "combat.mp3",              // any combat encounter
   // sheet-music songs (played when the player performs them):
   song_astrals_song_piano: "astrals-song.mp3",
-  song_ballroom_serenade_organ: "ballroom_serenade-organ.mp3"
+  song_ballroom_serenade_organ: "ballroom_serenade-organ.mp3",
+  song_ballroom_serenade_piano: "ballroom_serenade-piano.mp3"
 };
 
 /* NUMBERED DOORS — set a door's value to "pool" and it draws a random
@@ -4387,18 +4388,34 @@ function endDialogue() {
 
 /* ---------- parser ---------- */
 function findItem(words) {
-  const match = id => {
-    const n = ITEMS[id].name.toLowerCase();
-    return words.includes(n) ||
-           n.split(" ").some(w => words.includes(w) && w.length > 2) ||
-           (ITEMS[id].aliases || []).some(a => words.includes(a));
+  // the most specific thing the player named wins: a full-name match
+  // beats a single-word match, and among equals the longest name wins,
+  // so "piano bench" beats "piano" — while "piano" on its own still
+  // beats the bench, since the bench only matches it by one word
+  const run = (hay, needle) => {
+    if (needle.length > hay.length) return false;
+    for (let i = 0; i <= hay.length - needle.length; i++) {
+      if (needle.every((w, j) => hay[i + j] === w)) return true;
+    }
+    return false;
+  };
+  const score = id => {
+    const n = ITEMS[id].name.toLowerCase().split(" ");
+    if (run(words, n)) return 2;
+    if ((ITEMS[id].aliases || []).some(a => run(words, a.toLowerCase().split(" ")))) return 2;
+    return n.some(w => words.includes(w) && w.length > 2) ? 1 : 0;
+  };
+  const best = ids => {
+    const hits = ids.map(id => [id, score(id)]).filter(([, s]) => s > 0);
+    hits.sort((a, b) => b[1] - a[1] || ITEMS[b[0]].name.length - ITEMS[a[0]].name.length);
+    return hits[0] && hits[0][0];
   };
   // what's actually in the room (or carried) always wins over a
   // same-named object elsewhere in the mansion
   const ids = Object.keys(ITEMS);
-  return itemsHere().find(match) ||
-         ids.filter(id => state.inventory.includes(id)).find(match) ||
-         ids.find(match);
+  return best(itemsHere()) ||
+         best(ids.filter(id => state.inventory.includes(id))) ||
+         best(ids);
 }
 function findNpc(words) {
   return Object.keys(NPCS).find(id =>
