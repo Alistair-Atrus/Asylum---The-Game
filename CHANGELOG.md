@@ -41,3 +41,6 @@ Fixed item matching so the most specific thing you name is examined.
 
 ## v0.1.26
 Audit fixes: softened journal corruption at low coherence; fixed drawers removing scripted items; fixed item matching, glyph costs, resonance locks, and reincarnation; fixed saving while seated; arrow keys now navigate the inventory and grimoire lists; added a Load game button to the title screen; parser improvements.
+
+## v0.1.27
+Revised the help command. Parser improvements: numbered answers to drawer questions, "look around", "door N", a typed "grimoire" command, and "seat" for the piano bench.
