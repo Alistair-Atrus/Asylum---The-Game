@@ -41,3 +41,7 @@ Playing a song seats you at the instrument first: if you play a song without hav
 
 ## v0.1.24
 Lore correction in the Constellations book: the First light of the Constellation of The Serpent marked the dawn of the 1st Cycle of the 1st Age (was: The Eye — old lore, retconned). The list of the 7 constellations is unchanged.
+
+## v0.1.25
+Ballroom Serenade piano version: the Music Room piano now plays ballroom_serenade-piano.mp3 (already in the repo's audio/ folder); the ballroom organ still plays the organ version. One music line added — no routing change was needed.
+Bench fix: the item matcher now prefers the most specific thing the player named — a full-name match beats a single-word match, and among equals the longest name wins — so "examine piano bench" reaches the bench (Ballroom Serenade sheet) instead of the piano. "Examine piano" still reaches the piano.
