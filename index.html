@@ -1193,6 +1193,7 @@ const ITEMS = {
   },
   piano_bench: {
     name: "piano bench",
+    aliases: ["seat"],
     take: false,
     fixedIn: "pool_music_room",
     examine: "You check the bench and notice that the seat lifts up.",
@@ -2151,6 +2152,7 @@ const state = {
   notes: [],       // note ids found so far
   at: null,        // the item the player is standing at (for drawers etc.)
   doorChoice: null, // while set: the player stands before numbered doors
+  drawerChoice: null, // while set: a drawer question is pending { room, piece }
   path: [],        // rooms visited, so "go back" can retrace
   painting: false, // while true: typed input is a painting subject
   drawerNotes: {}, // sticky random note placements: { "room:furn": drawer# }
@@ -2424,6 +2426,7 @@ function enterRoom(id) {
   state.painting = false; // leaving the studio puts the brush down
   setAt(null);             // entering a room puts you in the middle of it
   state.doorChoice = null; // and away from any numbered-door choice
+  state.drawerChoice = null; // and away from any pending drawer question
   state.flags.hallwayPrompt = false; // a pending "keep going?" is dropped
   const r = room();
   locEl.textContent = r.name;
@@ -3818,6 +3821,8 @@ function bestMatch(words, ids) {
 function handleDrawers(words) {
   const set = DRAWERS[state.roomId];
   if (!set) return say("There are no drawers here.", "system");
+  // a fresh drawer command settles any pending drawer question
+  state.drawerChoice = null;
 
   // furniture named in the command: "open dresser top drawer",
   // "open bottom drawer of the nightstand"...
@@ -3829,6 +3834,8 @@ function handleDrawers(words) {
   let f = named || furns.find(k => k === state.at);
   if (!f && furns.length === 1) f = furns[0];
   if (!f) {
+    // remember the question: a bare number can answer it
+    state.drawerChoice = { room: state.roomId, piece: null };
     return say("Open the drawers of which piece of furniture? (" +
                furns.map(k => "the " + ITEMS[k].name).join(" or ") + ")",
                "system");
@@ -3842,7 +3849,11 @@ function handleDrawers(words) {
   const drawers = furn.drawers;
   const num = Object.keys(drawers).find(n =>
     drawers[n].names.some(nm => words.includes(nm)));
-  if (!num) return say("Which drawer would you like to open?", "system");
+  if (!num) {
+    // remember the question: a bare number can answer it
+    state.drawerChoice = { room: state.roomId, piece: f };
+    return say("Which drawer would you like to open?", "system");
+  }
 
   // a room-level note: which of the room's drawers hides it is rolled
   // once, then fixed for the rest of the run (never respawns once found)
@@ -4622,7 +4633,7 @@ function tryNumberedDoor(words, verb) {
   const doorNums = { 1:["1","one","first","left","1st"], 2:["2","two","second","middle","center","2nd"],
                      3:["3","three","third","right","last","3rd"] };
   const hasNum = Object.values(doorNums).some(list => list.some(w => words.includes(w)));
-  const doorVerb = ["enter","open","go","use","try","through"].includes(verb);
+  const doorVerb = ["enter","open","go","use","try","through","door"].includes(verb);
   const examineVerb = ["examine","x","look","inspect"].includes(verb);
   if (!((words.includes("door") && doorVerb) || (hasNum && doorVerb) ||
         (hasNum && examineVerb && words.includes("door")))) return false;
@@ -4757,6 +4768,28 @@ function handleCommand(raw) {
     castInput === GLYPHS[g].name);
   if (castId) return attemptCast(castId);
 
+  // a bare number answers a pending drawer question (a pending
+  // question takes precedence over the numbered doors)
+  if (/^\d+$/.test(input) && state.drawerChoice) {
+    const dc = state.drawerChoice;
+    if (dc.room === state.roomId) {
+      if (!dc.piece) {
+        // choosing the piece: 1 = first piece named, 2 = second
+        const furns = Object.keys(DRAWERS[state.roomId] || {})
+          .filter(k => k !== "note");
+        const piece = furns[parseInt(input, 10) - 1];
+        if (piece) return handleDrawers(["open", piece]);
+        return say("There is no drawer there by that number.", "system");
+      }
+      return handleDrawers(["open", dc.piece, input]);
+    }
+    // stale choice (the room changed somehow): drop it and carry on
+    state.drawerChoice = null;
+  } else if (state.drawerChoice) {
+    // any other input abandons the drawer question
+    state.drawerChoice = null;
+  }
+
   // bare number picks a door in rooms that have numbered doors
   if (/^\d+$/.test(input) && NUMBERED_DOORS[state.roomId]) {
     return handleCommand("open door " + input);
@@ -4812,6 +4845,13 @@ function handleCommand(raw) {
   if (verb === "save") return saveGame();
   if (verb === "load" || verb === "restore") return loadGame();
   if (verb === "journal") { openJournal(); return; }
+  if (verb === "grimoire" || verb === "grim") {
+    if (!state.flags.grimoireFound) {
+      return say("You don't have a grimoire yet.", "system");
+    }
+    openGrim();
+    return;
+  }
   if (input === "close journal" || input === "close the journal") {
     closeJournal();
     return;
@@ -4882,7 +4922,8 @@ function handleCommand(raw) {
     return say(doorPrompt(state.roomId), "system");
   }
 
-  if (["look","l"].includes(verb) && words.length === 1) {
+  if (["look","l"].includes(verb) && (words.length === 1 ||
+      (verb === "look" && words.length === 2 && words[1] === "around"))) {
     enterRoom(state.roomId);
     return;
   }
@@ -5047,11 +5088,24 @@ function handleCommand(raw) {
 
   if (["help","?"].includes(verb)) {
     return paragraphs([
-      "Commands: go north/south/east/west/up/down · look · examine [thing] · " +
-      "take [thing] · go/walk/run to [thing] (stand at furniture) · open [drawer] · " +
-      "talk to [someone] · use [thing] · equip [thing] (held in a hand) · read [keyword] · inventory · " +
-      "journal · save · load.",
-      "On phones, use the compass buttons. On desktop, arrow keys also move you."
+      "[b]MOVING AROUND THE WORLD[/b]",
+      "You can move around the world with the on-screen compass, or by typing the direction you want to go (e.g. \"go north\", or simply type \"N\"). Arrow keys also move you.",
+      "When your inventory or grimoire is open, the arrow keys move through the list instead.",
+      "[b]INTERACTING WITH THE WORLD[/b]",
+      "Items written in [b]bold[/b] are interactable. Typing \"examine/inspect/check/look at [item]\" inspects that item. Some items can be taken with \"take [item]\" or \"pick up [item]\".",
+      "[b]INVENTORY, GRIMOIRE AND JOURNAL[/b]",
+      "Items you find throughout the game will be added to your inventory screen. Equippable items can be held in either hand, consumable items can be used once.",
+      "Type \"inventory\", \"grimoire\", or \"journal\", or use the on-screen Inventory, Grimoire, and Journal buttons.",
+      "Your grimoire is where you can keep track of the glyphs you've learned and what they do.",
+      "Your journal is for your own notes.",
+      "[b]CASTING GLYPHS[/b]",
+      "To cast a glyph, type its name, its phonetic, or paste the glyph itself. You can also tap/click it in your grimoire. Hovering over a glyph (or pressing and holding it on a phone) shows what it does.",
+      "[b]COHERENCE, ALIGNMENT, AND RESONANCE[/b]",
+      "Keeping your coherence (CP) high is fundamental to your survival. Most glyphs cost coherence to cast. Gain coherence by exploring rooms fully, solving puzzles, and progressing through the game. Some items may restore coherence. At dangerously low levels, text will become corrupted, enemy encounters get more frequent, and the game may behave unexpectedly. If your coherence reaches 0 during combat, your stream breaks. You will have to reincarnate to continue. This will start you back at the beginning of the chapter, but you keep your items, learned glyphs, and journal.",
+      "Alignment is a multiplier, making your casts more powerful, up to 2.5x at 100AP. Some glyphs cost AP to cast.",
+      "Resonance is an average between your CP and AP. During combat, it becomes a 4-way average between your own CP and AP and that of your opponent. Resonance determines the amount of noise in the field. Low resonance = more noise, high resonance = less noise. Noise determines the amount of CP or AP that glyphs cost to cast, and how much damage they inflict, up to ±11 at low levels, or as little as ±3 at 100%. Noise applies to everything in the game that affects CP or AP, including consumable items.",
+      "If you find yourself dangerously low on CP with no restorative items, you can type \"meditate\" to rest and restore coherence. It takes time to gather again, and you can't do it during combat. Note that you are vulnerable while meditating and can be attacked if the room you're in hasn't been cleared.",
+      "Other commands: look · look around · talk to [someone] · use [thing] · equip [thing] (then choose a hand) · read [keyword] · open [drawer] · go to [thing] · save · load."
     ], "system");
   }
 
@@ -5493,6 +5547,7 @@ function loadGame() {
     state.songsPlayed = s.songsPlayed || [];
     state.painted = s.painted || [];
     state.doorChoice = null; // door choices are never restored
+    state.drawerChoice = null; // drawer questions are never restored
     state.flags = s.flags || {};
     state.flags.hallwayPrompt = false; // prompts are never restored
     endDialogue();
