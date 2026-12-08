@@ -421,6 +421,9 @@
     color: var(--dim); font-size: 0.8rem;
     animation: titleblink 1.8s infinite;
   }
+  #titlehelp {
+    color: var(--dim); font-size: 0.8rem;
+  }
   @keyframes titleblink { 50% { opacity: 0.25; } }
   #dysbtn {
     margin-top: 34px;
@@ -484,6 +487,7 @@
   <div id="titleword">ASYLUM</div>
   <div id="titlesub">A text adventure game</div>
   <div id="titleprompt">Press any key to begin</div>
+  <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
 </div>
@@ -645,7 +649,7 @@ const ROOMS = {
   staircase_landing: {
     name: "The Grand Staircase",
     desc: [
-      "You walk halfway up the stairs, to the point where they split " +
+      "You walk to the halfway point of the stairs, where they split " +
       "off to the east and west wings of the second floor of the " +
       "mansion. In front of you is a shelf with a " +
       "[b]crystal ball[/b]."
@@ -720,15 +724,21 @@ const ROOMS = {
   // ------------------------------------------------------------
   ritual_room: {
     name: "The Ritual Room",
-    desc: [
-      "You step into a dimly lit room where you are immediately " +
-      "greeted by the faint scent of stale [b]incense[/b]. There is " +
-      "a [b]pentacle[/b] painted on the floor, with a candle placed " +
-      "at each of its points. In the center of the pentacle is a " +
-      "[b]leatherbound book[/b] placed on a small black rug. Beside " +
-      "the book is a small [b]quartz[/b] crystal, about the size of " +
-      "your thumb."
-    ],
+    // the book and quartz sentences leave once those items are claimed
+    desc: () => {
+      let text =
+        "You step into a dimly lit room where you are immediately " +
+        "greeted by the faint scent of stale [b]incense[/b]. There is " +
+        "a [b]pentacle[/b] painted on the floor, with a candle placed " +
+        "at each of its points.";
+      if (!state.flags.grimoireFound) {
+        text += " In the center of the pentacle is a [b]leatherbound book[/b] placed on a small black rug.";
+      }
+      if (!state.taken.includes("quartz")) {
+        text += " Beside the book is a small [b]quartz[/b] crystal, about the size of your thumb.";
+      }
+      return [text];
+    },
     exits: {
       south: { to: "east_wing_nook" }      // back through the passage
     }
@@ -1346,7 +1356,8 @@ const GLYPHS = {
            desc: "Reflects your opponent's last cast glyph back to them.",
            costCP: 12, costAP: 16, power: 0, effect: "reverse" },
   shiel: { glyph: "⛉", phonetic: "shiel", name: "field ward",
-           desc: "Wards you from incoming attacks for 1 turn.",
+           desc: "Wards you from incoming attacks. It holds for more " +
+                 "turns at higher alignment.",
            costCP: 8, costAP: 12, power: 0, effect: "ward" },
   telos: { glyph: "⌖", phonetic: "telos", name: "terminal alignment point",
            desc: "Instantly drains your opponent's coherence at the " +
@@ -2167,7 +2178,7 @@ const state = {
   heldFortifyAP: 0, // alignment currently fortified by a held crystal (removed when it leaves the hand)
   resLock: null,   // Ӝ reso: { value, turns } — the pool, pinned
   enemy: null,     // active enemy, if any (combat build)
-  ward: false,     // ⛉ shiel: blocks incoming offensive glyphs for one turn
+  ward: false,     // ⛉ shiel: turns of ward remaining (0 = no ward)
   playerSkip: false, // ⧗ tempo cast on you: your next turn passes
   lastCast: null,  // { caster, id } — for 𐜄 reco and ⇋ revé
   dead: false,     // death prompt pending (reincarnate yes/no)
@@ -2338,12 +2349,13 @@ function echoTier() {
   return { p: gt.p * scale, marks: gt.marks, flick: gt.flick };
 }
 
-function say(html, cls) {
+function say(html, cls, clean) {
   const p = document.createElement("p");
   if (cls) p.className = cls;
   // say() is the single place [b]/[i] markers are converted
   const body = Array.isArray(html) ? html.map(fmt).join("") : fmt(html);
-  p.innerHTML = glitchify(body);
+  // clean: skip the low-coherence corruption (the help page stays readable)
+  p.innerHTML = clean ? body : glitchify(body);
   // flickering letters flash glitched, then settle clean
   p.querySelectorAll("span.flk").forEach(sp => {
     setTimeout(() => { sp.textContent = sp.dataset.clean; },
@@ -2353,10 +2365,10 @@ function say(html, cls) {
   storyEl.scrollTop = storyEl.scrollHeight;
 }
 
-function paragraphs(texts, cls) {
+function paragraphs(texts, cls, clean) {
   // accept either a single string or an array of strings
   const arr = Array.isArray(texts) ? texts : [texts];
-  arr.forEach(t => say(t, cls));
+  arr.forEach(t => say(t, cls, clean));
 }
 
 function room() { return ROOMS[state.roomId]; }
@@ -2884,6 +2896,17 @@ function alignMult(ap) {
   return 2.5;
 }
 
+/* ⛉ shiel: the ward holds for a number of turns set by alignment —
+   1 turn at 50AP or below, 2 at 51-69, 3 at 70-89, 4 at 90-98,
+   5 at 99-100AP */
+function wardTurns(ap) {
+  if (ap < 51) return 1;
+  if (ap < 70) return 2;
+  if (ap < 90) return 3;
+  if (ap < 99) return 4;
+  return 5;
+}
+
 /* ---------- glyphs & the cast pipeline ---------- */
 function glyphCostText(g) {
   const parts = [];
@@ -2932,8 +2955,10 @@ function attemptCast(id) {
                "karmic link has nowhere to flow. The glyph cannot " +
                "be cast.", "system");
   }
-  // the alignment multiplier is read BEFORE the cast's AP cost is paid
+  // the alignment multiplier is read BEFORE the cast's AP cost is paid —
+  // the ward's duration reads that same pre-cost alignment
   const mult = alignMult(state.ap);
+  const apBefore = state.ap;
   adjustCP(-costCP); adjustAP(-costAP);
   switch (g.effect) {
     case "restore": // ✺ rewe: reweave your field
@@ -2942,8 +2967,10 @@ function attemptCast(id) {
       break;
     case "ward":    // ⛉ shiel
       if (state.enemy) {
-        state.ward = true;
-        say("⛉ The ward hums around you.", "system");
+        state.ward = wardTurns(apBefore);
+        say("⛉ The ward hums around you." +
+            (state.ward > 1 ? " It will hold for " + state.ward +
+             " turns." : ""), "system");
       } else {
         say("⛉ The ward hums around you, but nothing comes.", "system");
       }
@@ -3248,8 +3275,8 @@ function randomEncounterCheck() {
     ITEMS[i].fixedIn === rid ||
     (ITEMS[i].take && ITEMS[i].startsIn === rid));
   if (!interactables.length) return;
-  // 3% at full coherence, rising to 13% as it breaks down
-  const chance = 0.03 + (100 - state.cp) * 0.001;
+  // 2% at full coherence, rising to 7% as it breaks down
+  const chance = 0.02 + (100 - state.cp) * 0.0005;
   if (Math.random() >= chance) return;
   spawnRandomEntity();
 }
@@ -3339,7 +3366,6 @@ function castGlyphOnEnemy(id, mult) {
   switch (g.effect) {
     case "attack": { // ⟁ khal
       if (en.ward) {
-        en.ward = false;
         say("Your glyph shatters against the Entity's ward.",
             "system");
         break;
@@ -3401,7 +3427,6 @@ function castGlyphOnEnemy(id, mult) {
       break;
     case "severance": { // 𓌷 cord: cut a glyph out of its grimoire
       if (en.ward) {
-        en.ward = false;
         say("Your glyph shatters against the Entity's ward.",
             "system");
         break;
@@ -3423,7 +3448,6 @@ function castGlyphOnEnemy(id, mult) {
     }
     case "karmic": { // ⌯ karm: drain half its alignment into yours
       if (en.ward) {
-        en.ward = false;
         say("Your glyph shatters against the Entity's ward.",
             "system");
         break;
@@ -3506,7 +3530,7 @@ function enemyChooseGlyph(en) {
 
 /* resolve one enemy glyph against the player (mirrors the player's
    own resolution: costs paid up front, ward blocking, then effect) */
-function enemyApplyEffect(id, mult) {
+function enemyApplyEffect(id, mult, apBefore) {
   const en = state.enemy;
   const g = GLYPHS[id];
   switch (g.effect) {
@@ -3555,8 +3579,10 @@ function enemyApplyEffect(id, mult) {
       break;
     }
     case "ward": // ⛉ shiel
-      en.ward = true;
-      say("⛉ The Entity wards its field.", "system");
+      en.ward = wardTurns(apBefore);
+      say("⛉ The Entity wards its field." +
+          (en.ward > 1 ? " It will hold for " + en.ward + " turns." : ""),
+          "system");
       break;
     case "telos": // ⌖ télos: it all comes down to this
       state.cp = 0;
@@ -3650,20 +3676,21 @@ function enemyTurn() {
     say("The Entity reaches for a glyph beyond its means.", "system");
     return checkCombatEnd();
   }
-  // the alignment multiplier is read BEFORE the cast's AP cost is paid
+  // the alignment multiplier is read BEFORE the cast's AP cost is paid —
+  // the ward's duration reads that same pre-cost alignment
   const mult = alignMult(en.ap);
+  const apBefore = en.ap;
   en.cp -= costCP;
   en.ap -= costAP;
   // the player's ward blocks every incoming offensive glyph:
   // attacks, severance (cord) and karmic drain (karm)
   if (state.ward && WARD_BLOCKED.includes(g.effect)) {
-    state.ward = false;
     say("The Entity casts " + g.glyph + " — the glyph shatters " +
         "against your ward.", "system");
     recordCast("enemy", id);
     return;
   }
-  enemyApplyEffect(id, mult);
+  enemyApplyEffect(id, mult, apBefore);
 }
 
 /* one full round: the player's action — typed, clicked, whatever —
@@ -3676,8 +3703,12 @@ function runTurn(playerAction) {
   } else {
     playerAction();
   }
-  // the Entity's ward lasts one turn only: whatever you did, it fades now
-  if (state.enemy) state.enemy.ward = false;
+  // the Entity's ward fades a turn at a time: it holds for as many
+  // turns as its alignment multiplier grants, not just one
+  if (state.enemy && state.enemy.ward > 0) {
+    state.enemy.ward--;
+    if (state.enemy.ward === 0) say("The Entity's ward fades.", "system");
+  }
   // the resonance pool averages back out, one turn at a time
   tickResonance();
   state.turns++;   // one spent turn has passed
@@ -3689,10 +3720,14 @@ function runTurn(playerAction) {
   if (state.enemy) {
     say("— The Entity's turn —", "system");
     enemyTurn();
-    // your ward lasts one turn only: it fades after the Entity acts,
-    // whether or not it was tested. Resonance ticks once per round,
-    // after the player's action above — not again here.
-    state.ward = false;
+    // your ward fades a turn at a time: it holds for as many turns as
+    // your alignment multiplier grants, whether or not it was tested.
+    // Resonance ticks once per round, after the player's action above
+    // — not again here.
+    if (state.ward > 0) {
+      state.ward--;
+      if (state.ward === 0) say("⛉ The ward fades.", "system");
+    }
     if (state.enemy && !state.dead) say("— Your turn —", "system");
   }
 }
@@ -5059,13 +5094,7 @@ function handleCommand(raw) {
   }
 
   if (["inventory","inv","i","items"].includes(verb) && words.length === 1) {
-    const invText = state.inventory.map(id => ITEMS[id].name);
-    const sheetText = state.sheets.map(id => "sheet music for \u201C" +
-      SHEETS[id].name + "\u201D");
-    const all = invText.concat(sheetText);
-    if (!all.length) return say("You are carrying nothing.", "system");
-    say("You are carrying: " + all.join(", ") + ".", "system");
-    if (state.inventory.some(isHoldable)) say(handsText(), "system");
+    openInv();
     return;
   }
 
@@ -5099,14 +5128,15 @@ function handleCommand(raw) {
       "Your grimoire is where you can keep track of the glyphs you've learned and what they do.",
       "Your journal is for your own notes.",
       "[b]CASTING GLYPHS[/b]",
-      "To cast a glyph, type its name, its phonetic, or paste the glyph itself. You can also tap/click it in your grimoire. Hovering over a glyph (or pressing and holding it on a phone) shows what it does.",
+      "To cast a glyph, type its name, its phonetic, or paste the glyph itself. You can also tap/click on it in your grimoire. Hovering over a glyph (or pressing and holding it on a phone) shows what it does.",
       "[b]COHERENCE, ALIGNMENT, AND RESONANCE[/b]",
       "Keeping your coherence (CP) high is fundamental to your survival. Most glyphs cost coherence to cast. Gain coherence by exploring rooms fully, solving puzzles, and progressing through the game. Some items may restore coherence. At dangerously low levels, text will become corrupted, enemy encounters get more frequent, and the game may behave unexpectedly. If your coherence reaches 0 during combat, your stream breaks. You will have to reincarnate to continue. This will start you back at the beginning of the chapter, but you keep your items, learned glyphs, and journal.",
       "Alignment is a multiplier, making your casts more powerful, up to 2.5x at 100AP. Some glyphs cost AP to cast.",
       "Resonance is an average between your CP and AP. During combat, it becomes a 4-way average between your own CP and AP and that of your opponent. Resonance determines the amount of noise in the field. Low resonance = more noise, high resonance = less noise. Noise determines the amount of CP or AP that glyphs cost to cast, and how much damage they inflict, up to ±11 at low levels, or as little as ±3 at 100%. Noise applies to everything in the game that affects CP or AP, including consumable items.",
       "If you find yourself dangerously low on CP with no restorative items, you can type \"meditate\" to rest and restore coherence. It takes time to gather again, and you can't do it during combat. Note that you are vulnerable while meditating and can be attacked if the room you're in hasn't been cleared.",
-      "Other commands: look · look around · talk to [someone] · use [thing] · equip [thing] (then choose a hand) · read [keyword] · open [drawer] · go to [thing] · save · load."
-    ], "system");
+      "Other commands: look · look around · talk to [someone] · use [thing] · equip [thing] (then choose a hand) · read [keyword] · open [drawer] · go to [thing] · save · load.",
+      "Type \"dyslexic\" to toggle dyslexic mode on or off."
+    ], "system", true);
   }
 
   say("You're not sure how to do that. (Type [i]help[/i] for commands.)", "system");
