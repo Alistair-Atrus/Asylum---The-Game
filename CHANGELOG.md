@@ -44,3 +44,6 @@ Audit fixes: softened journal corruption at low coherence; fixed drawers removin
 
 ## v0.1.27
 Revised the help command. Parser improvements: numbered answers to drawer questions, "look around", "door N", a typed "grimoire" command, and "seat" for the piano bench.
+
+## v0.1.28
+Room descriptions now change to reflect what you have already claimed, and the Grand Staircase description was revised to read the same from either direction. The help page stays readable at low coherence and now mentions dyslexic mode. The title screen points players to the help command. Typing "inventory" or "grimoire" now opens the matching screen. Enemy encounters are less frequent. The field ward now lasts longer at higher alignment.
