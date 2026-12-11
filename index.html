@@ -421,7 +421,7 @@
     color: var(--dim); font-size: 0.8rem;
     animation: titleblink 1.8s infinite;
   }
-  #titlehelp {
+  #titlehelp, #titleversion {
     color: var(--dim); font-size: 0.8rem;
   }
   @keyframes titleblink { 50% { opacity: 0.25; } }
@@ -490,6 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
+  <div id="titleversion">v0.1.29</div>
 </div>
 <div id="app">
   <header>
@@ -618,15 +619,25 @@ const ROOMS = {
   // ------------------------------------------------------------
   mansion_atrium: {
     name: "The Atrium",
-    desc: [
-      "You find yourself standing in the atrium of an extravagant " +
-      "mansion. A gold and glass [b]chandelier[/b] hangs above the room.",
-      "To the south is a grand staircase with rich mahogany steps " +
-      "leading up to the second floor. To the east and west, corridors " +
-      "branch off in different directions — you can't see where they " +
-      "lead. To the north is a set of great mahogany [b]doors[/b] with " +
-      "iron hardware."
-    ],
+    // the arrival line depends on a fresh look or an entry
+    desc: () => {
+      const rest = "To the south is a grand staircase with rich mahogany " +
+                   "steps leading up to the second floor. To the east and " +
+                   "west, corridors branch off in different directions — " +
+                   "you can't see where they lead. To the north is a set " +
+                   "of great mahogany [b]doors[/b] with iron hardware.";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the atrium of an extravagant mansion. A gold and " +
+        "glass [b]chandelier[/b] hangs above the room.",
+        rest
+      ];
+      return [
+        "You find yourself standing in the atrium of an extravagant " +
+        "mansion. A gold and glass [b]chandelier[/b] hangs above the room.",
+        rest
+      ];
+    },
     exits: {
       north: {
         to: "great_hall",          // room behind the doors (to be written)
@@ -648,12 +659,19 @@ const ROOMS = {
   // ------------------------------------------------------------
   staircase_landing: {
     name: "The Grand Staircase",
-    desc: [
-      "You walk to the halfway point of the stairs, where they split " +
-      "off to the east and west wings of the second floor of the " +
-      "mansion. In front of you is a shelf with a " +
-      "[b]crystal ball[/b]."
-    ],
+    // the arrival line depends on a fresh look or an entry
+    desc: () => {
+      const rest = "where they split off to the east and west wings of " +
+                   "the second floor of the mansion. In front of you is " +
+                   "a shelf with a [b]crystal ball[/b].";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are at the halfway point of the stairs, " + rest
+      ];
+      return [
+        "You walk to the halfway point of the stairs, " + rest
+      ];
+    },
     exits: {
       north: { to: "mansion_atrium" },  // 'down' the stairs back to the atrium
       down:  { to: "mansion_atrium" },  // 'down' the stairs
@@ -666,11 +684,31 @@ const ROOMS = {
   // ------------------------------------------------------------
   east_wing: {
     name: "East Wing",
-    desc: [
-      "You take a left up the stairs and enter the east wing of the " +
-      "second floor. There is a [b]balcony[/b] overlooking the atrium " +
-      "to the west, and a shadowy corridor to the east."
-    ],
+    // the arrival line depends on which way you came in: the stairs,
+    // back down the walkway, out of the dark hallway, or a fresh look
+    desc: () => {
+      const rest = "There is a [b]balcony[/b] overlooking the atrium " +
+                   "to the west, and a shadowy corridor to the east.";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the east wing of the second floor. " + rest
+      ];
+      // back down the walkway from the reading nook
+      if (arrivalFrom === "east_wing_nook") return [
+        "You come back down the walkway into the east wing of the " +
+        "second floor. " + rest
+      ];
+      // out of the dark hallway to the east
+      if (arrivalFrom === "red_door_hall") return [
+        "You step out of the shadowy corridor into the east wing of " +
+        "the second floor. " + rest
+      ];
+      // up the stairs from the landing
+      return [
+        "You take a left up the stairs and enter the east wing of the " +
+        "second floor. " + rest
+      ];
+    },
     exits: {
       west: { to: "staircase_landing" },  // back down to the stairs
       north: { to: "east_wing_nook" },   // the far end of the walkway
@@ -726,6 +764,21 @@ const ROOMS = {
     name: "The Ritual Room",
     // the book and quartz sentences leave once those items are claimed
     desc: () => {
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) {
+        let text =
+          "You are in a dimly lit room where you are immediately " +
+          "greeted by the faint scent of stale [b]incense[/b]. There is " +
+          "a [b]pentacle[/b] painted on the floor, with a candle placed " +
+          "at each of its points.";
+        if (!state.flags.grimoireFound) {
+          text += " In the center of the pentacle is a [b]leatherbound book[/b] placed on a small black rug.";
+        }
+        if (!state.taken.includes("quartz")) {
+          text += " Beside the book is a small [b]quartz[/b] crystal, about the size of your thumb.";
+        }
+        return [text];
+      }
       let text =
         "You step into a dimly lit room where you are immediately " +
         "greeted by the faint scent of stale [b]incense[/b]. There is " +
@@ -749,14 +802,32 @@ const ROOMS = {
   // ------------------------------------------------------------
   east_corridor: {
     name: "East Corridor",
-    desc: [
-      "You head down the corridor leading to the eastern wing of the " +
-      "mansion's bottom floor. The flickering light of the candles " +
-      "casts eerie shadows on the walls and makes the paintings appear " +
-      "to shift in strange ways.",
-      "There are 3 doors on the right side of the corridor, " +
-      "to the south."
-    ],
+    // the arrival line depends on which way you came in: from the
+    // atrium, back out of a pool room, or a fresh look
+    desc: () => {
+      const rest = "The flickering light of the candles casts eerie " +
+                   "shadows on the walls and makes the paintings appear " +
+                   "to shift in strange ways.";
+      const doors = "There are 3 doors on the south side of the corridor.";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the corridor leading to the eastern wing of the " +
+        "mansion's bottom floor. " + rest,
+        doors
+      ];
+      // back out of a pool room to the south
+      if (arrivalFrom.startsWith("pool_")) return [
+        "You step back out into the corridor leading to the eastern " +
+        "wing of the mansion's bottom floor. " + rest,
+        doors
+      ];
+      // in from the atrium to the west
+      return [
+        "You head down the corridor leading to the eastern wing of the " +
+        "mansion's bottom floor. " + rest,
+        doors
+      ];
+    },
     exits: {
       west: { to: "mansion_atrium" },
       south: { to: "doors" }   // prompts: which door?
@@ -768,11 +839,19 @@ const ROOMS = {
   // ------------------------------------------------------------
   ballroom: {
     name: "The Ballroom",
-    desc: [
-      "You go through the corridor to the west and enter an empty " +
-      "ballroom. There is an ominous feeling to this space. A large " +
-      "[b]organ[/b] is built into the south wall."
-    ],
+    // the arrival line depends on a fresh look or an entry
+    desc: () => {
+      const rest = "There is an ominous feeling to this space. A large " +
+                   "[b]organ[/b] is built into the south wall.";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in an empty ballroom. " + rest
+      ];
+      return [
+        "You go through the corridor to the west and enter an empty " +
+        "ballroom. " + rest
+      ];
+    },
     exits: {
       east: { to: "mansion_atrium" }
     }
@@ -783,13 +862,22 @@ const ROOMS = {
   // ------------------------------------------------------------
   pool_bedroom: {
     name: "The Dark Bedroom",
-    desc: [
-      "You step through the door and find yourself in a dark bedroom, " +
-      "lit only by a [b]candle[/b] on top of the [b]nightstand[/b]. " +
-      "To the left there is a wood [b]dresser[/b] with a [b]mirror[/b] " +
-      "on top of it. To the right is a closet with a sliding " +
-      "door. In the center of the room there is a red [b]rug[/b]."
-    ],
+    // the arrival line depends on a fresh look or an entry
+    desc: () => {
+      const rest = "lit only by a [b]candle[/b] on top of the " +
+                   "[b]nightstand[/b]. To the left there is a wood " +
+                   "[b]dresser[/b] with a [b]mirror[/b] on top of it. To " +
+                   "the right is a closet with a sliding door. In the " +
+                   "center of the room there is a red [b]rug[/b].";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in a dark bedroom, " + rest
+      ];
+      return [
+        "You step through the door and find yourself in a dark " +
+        "bedroom, " + rest
+      ];
+    },
     exits: {
       north: { to: "east_corridor" }
     }
@@ -800,17 +888,30 @@ const ROOMS = {
   // ------------------------------------------------------------
   pool_art_studio: {
     name: "The Art Studio",
-    desc: [
-      "You open the door to find an easel in the center of the room, " +
-      "holding a blank [b]canvas[/b]. Beside it is a small [b]table[/b] " +
-      "with a paint [b]palette[/b], some bottles of [b]paint[/b], a " +
-      "cup of water, and a [b]paintbrush[/b]. On the other side of the " +
-      "easel there is a stack of empty canvases. The room is lit by " +
-      "candlesticks placed strategically in the gaps between the " +
-      "[b]paintings[/b] and art supplies scattered across the studio " +
-      "floor, leaving just barely enough room for you to step through " +
-      "the clutter."
-    ],
+    // the arrival line depends on a fresh look or the door, and the
+    // canvas stops being blank once a painting has been realized
+    desc: () => {
+      const canvas = state.painted.length
+        ? "a [b]canvas[/b]"
+        : "a blank [b]canvas[/b]";
+      const rest = "Beside it is a small [b]table[/b] with a paint " +
+                   "[b]palette[/b], some bottles of [b]paint[/b], a cup of " +
+                   "water, and a [b]paintbrush[/b]. On the other side of " +
+                   "the easel there is a stack of empty canvases. The room " +
+                   "is lit by candlesticks placed strategically in the gaps " +
+                   "between the [b]paintings[/b] and art supplies scattered " +
+                   "across the studio floor, leaving just barely enough room " +
+                   "for you to step through the clutter.";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the art studio. In the center of the room is an " +
+        "easel, holding " + canvas + ". " + rest
+      ];
+      return [
+        "You open the door to find an easel in the center of the room, " +
+        "holding " + canvas + ". " + rest
+      ];
+    },
     exits: {
       north: { to: "east_corridor" }
     }
@@ -821,13 +922,20 @@ const ROOMS = {
   // ------------------------------------------------------------
   pool_music_room: {
     name: "The Music Room",
-    desc: [
-      "You step inside a room full of musical [b]instruments[/b]. In " +
-      "the center of the room is a grand [b]piano[/b]. Beside it is " +
-      "an acoustic [b]guitar[/b] on a stand, along with various " +
-      "other instruments on stands and displayed on walls around " +
-      "the room."
-    ],
+    // the arrival line depends on a fresh look or an entry
+    desc: () => {
+      const rest = "In the center of the room is a grand [b]piano[/b]. " +
+                   "Beside it is an acoustic [b]guitar[/b] on a stand, " +
+                   "along with various other instruments on stands and " +
+                   "displayed on walls around the room.";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in a room full of musical [b]instruments[/b]. " + rest
+      ];
+      return [
+        "You step inside a room full of musical [b]instruments[/b]. " + rest
+      ];
+    },
     exits: {
       north: { to: "east_corridor" }
     }
@@ -839,15 +947,29 @@ const ROOMS = {
   // ------------------------------------------------------------
   red_door_hall: {
     name: "The Dark Hallway",
+    // the description depends on the direction of approach and
+    // whether the red door has been unlocked (the door stops
+    // breathing once you have entered the scrying room)
     desc: () => {
-      const lines = [];
+      // coming back west from the scrying room
+      if (arrivalFrom === "scrying_room") return [
+        "You step back into the dark hallway. The red door is behind " +
+        "you, to the east."
+      ];
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the dark hallway. At the east end is the red door." +
+        (state.flags.scryingSeen
+          ? ""
+          : " It almost looks like it's breathing.")
+      ];
       // arriving from the east wing: the walk through the dark
-      if (arrivalFrom === "east_wing") {
-        lines.push("You press on, the whispers growing louder with " +
-                   "every step.");
-      }
-      lines.push("Finally you arrive at a red door. It almost looks " +
-                 "like it's breathing.");
+      const lines = [
+        "You press on, the whispers growing louder with every step."
+      ];
+      lines.push(state.flags.scryingSeen
+        ? "At the far end stands the red door."
+        : "Finally you arrive at a red door. It almost looks like it's breathing.");
       return lines;
     },
     exits: {
@@ -1150,7 +1272,9 @@ const ITEMS = {
     name: "canvas",
     take: false,
     fixedIn: "pool_art_studio",
-    examine: "A blank canvas, ready to be brought to life."
+    examine: () => state.painted.length
+      ? "A canvas, holding a painting you brought to life."
+      : "A blank canvas, ready to be brought to life."
   },
   table: {
     name: "table",
@@ -2407,7 +2531,10 @@ let arrivalFrom = null;
 function enterRoom(id) {
   closeHandPicker(); // a move drops any pending hand choice
   const prevRoomId = state.roomId;
-  arrivalFrom = (prevRoomId && prevRoomId !== id) ? prevRoomId : null;
+  // game start has no previous room, but it is an entry, not a look
+  arrivalFrom = prevRoomId
+    ? (prevRoomId !== id ? prevRoomId : null)
+    : "begin";
   if (prevRoomId && prevRoomId !== id) {
     state.path.push(prevRoomId);
     state.flags.seatedAt = null; // leaving the room means getting up
@@ -4562,8 +4689,10 @@ function interpretNatural(clean, words) {
   if (state.roomId === "red_door_hall" &&
       /\b(examine|inspect|look|study|check|x)\b/.test(clean) &&
       /\bdoor\b/.test(clean)) {
-    return out("The red door appears to swell and contract as if it were " +
-               "breathing, but has no movement in physical space.");
+    return out(state.flags.scryingSeen
+      ? "An ordinary door, painted red."
+      : "The red door appears to swell and contract as if it were " +
+        "breathing, but has no movement in physical space.");
   }
   if (state.roomId === "red_door_hall" &&
       /\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
