@@ -63,5 +63,5 @@ A door in the west wing answers to being opened by name, and the room holds one 
 ## v0.4.1
 Each spagyric is its own item; finding one never cancels another.
 
-## v0.5.0
+## v0.4.3
 Death now leaves what you were holding where you fell. Return and take all to reclaim it.
