@@ -128,9 +128,17 @@ jobs:
           request = urllib.request.Request(
               webhook,
               data=json.dumps(payload).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  # Discord's edge 403s urllib's default User-Agent.
+                  "User-Agent": "Asylum-Discord-Announce/1.0 (+https://github.com/Alistair-Atrus/Asylum---The-Game)",
+              },
               method="POST",
           )
-          with urllib.request.urlopen(request) as response:
-              print(f"Discord responded {response.status}; announced Asylum {version}.")
+          try:
+              with urllib.request.urlopen(request) as response:
+                  print(f"Discord responded {response.status}; announced Asylum {version}.")
+          except urllib.error.HTTPError as exc:
+              detail = exc.read().decode("utf-8", errors="replace")[:500]
+              sys.exit(f"Discord rejected the announcement: HTTP {exc.code} {detail}")
           PY
