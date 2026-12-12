@@ -490,7 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.1.29</div>
+  <div id="titleversion">v0.2.0</div>
 </div>
 <div id="app">
   <header>
@@ -675,7 +675,8 @@ const ROOMS = {
     exits: {
       north: { to: "mansion_atrium" },  // 'down' the stairs back to the atrium
       down:  { to: "mansion_atrium" },  // 'down' the stairs
-      east:  { to: "east_wing" }         // 'left' at the top, into the east wing
+      east:  { to: "east_wing" },        // 'left' at the top, into the east wing
+      west:  { to: "west_wing" }         // 'right' at the top, into the west wing
     }
   },
 
@@ -1011,6 +1012,86 @@ const ROOMS = {
     },
     exits: {
       west: { to: "red_door_hall" }
+    }
+  },
+
+  // ------------------------------------------------------------
+  // SECOND FLOOR, WEST — the west wing: tables, a pool table,
+  // a bar to the south, a fireplace to the north, and a locked
+  // door on the west wall.
+  // ------------------------------------------------------------
+  west_wing: {
+    name: "West Wing",
+    // the arrival line depends on which way you came in: up the
+    // stairs, back through the west door, or a fresh look
+    desc: () => {
+      const rest = "In the south end of the room there is a fully " +
+                   "stocked [b]bar[/b]. To the north there is a brick " +
+                   "[b]fireplace[/b]. On the west wall there is a " +
+                   "[b]door[/b].";
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the west wing, a large room with several " +
+        "[b]tables[/b] and [b]chairs[/b] scattered about and a " +
+        "[b]pool table[/b] in the center. " + rest
+      ];
+      // back east through the door from the long hallway
+      if (arrivalFrom === "long_hallway") return [
+        "You step back through the door into the west wing. Several " +
+        "[b]tables[/b] and [b]chairs[/b] are scattered about the large " +
+        "room, with a [b]pool table[/b] in the center. " + rest
+      ];
+      // up the stairs from the landing
+      return [
+        "You walk up the stairs and into the second floor of the " +
+        "Mansion's west wing. You step into a large room with several " +
+        "[b]tables[/b] and [b]chairs[/b] scattered about, and a " +
+        "[b]pool table[/b] in the center. " + rest
+      ];
+    },
+    exits: {
+      east: { to: "staircase_landing" },  // back to the stairs
+      west: {
+        to: "long_hallway",
+        requires: "metal_key",
+        lockedMsg: "This door is locked and you don't have the right key.",
+        unlockedMsg: null   // the unlocking is told by the hallway's own text
+      }
+    }
+  },
+
+  // ------------------------------------------------------------
+  // THE LONG HALLWAY — beyond the west door. Murals to the
+  // north, busts to the south, and west it stretches on
+  // (the maze beyond is not built yet).
+  // ------------------------------------------------------------
+  long_hallway: {
+    name: "The Long Hallway",
+    // the first entry tells the unlocking; later entries and a
+    // fresh look read differently
+    desc: () => {
+      const rest = "On the north wall there are 3 [b]murals[/b]. On " +
+                   "the south wall there are 3 marble [b]busts[/b]. To " +
+                   "the west, the hallway stretches on — red carpet " +
+                   "and white candlesticks as far as you can see.";
+      const first = !state.flags.hallwaySeen;
+      state.flags.hallwaySeen = true;
+      // a fresh look around the room you're standing in
+      if (!arrivalFrom) return [
+        "You are in the long hallway. " + rest
+      ];
+      if (first) return [
+        "You unlock the door and step into a long hallway that seems " +
+        "to stretch on forever. " + rest
+      ];
+      return [
+        "You open the door and step into the long hallway. " + rest
+      ];
+    },
+    exits: {
+      east: { to: "west_wing" }   // back through the door
+      // west: the hallway stretches on — handled in interpretNatural
+      // until the maze beyond it is built
     }
   }
 };
@@ -1353,6 +1434,142 @@ const ITEMS = {
     examine: "There are many other string and wind instruments " +
              "displayed around the room. You don't know how to play " +
              "most of them."
+  },
+
+  // ---- west wing ----
+  tables: {
+    name: "tables",
+    aliases: ["table", "chairs", "chair"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: "An ordinary wooden table with a white tablecloth. It " +
+             "looks like it hasn't been touched in a long time. They " +
+             "all look the same."
+  },
+  tablecloth: {
+    name: "tablecloth",
+    aliases: ["cloth"],
+    take: false,
+    fixedIn: "west_wing",
+    // not bold in the room description — the note under it is hidden
+    examine: function () {
+      if (state.notes.includes("nts2")) {
+        return "The tablecloth lies flat over the table.";
+      }
+      return "You lift the tablecloth on one of the tables and find a " +
+             "note hidden under it.";
+    }
+  },
+  pool_table: {
+    name: "pool table",
+    aliases: ["pool"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: function () {
+      if (state.flags.poolBroken) {
+        return "An ordinary pool table. The remaining balls lie " +
+               "scattered about the table: 2, 3, 6, 8, 10, 11, 13, " +
+               "15. The triangle rack sits in the corner and the " +
+               "pool cue rests on one side.";
+      }
+      return "An ordinary pool table. All 15 balls are scattered " +
+             "about the table, with the empty triangle rack in the " +
+             "corner and pool cue on one side.";
+    }
+  },
+  balls: {
+    name: "balls",
+    aliases: ["ball"],
+    take: false,
+    fixedIn: "west_wing",
+    // examining the balls is playing the break — the pocketed
+    // numbers are the safe's combination, read as letters
+    examine: function () { return poolBreak(); }
+  },
+  bar: {
+    name: "bar",
+    aliases: ["bartop"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: "The bartop is a dark stained wood with a smooth " +
+             "varnish. On the bar is an unmarked bottle half full of " +
+             "a golden brown liquid next to an empty glass. Behind " +
+             "the bar are shelves with bottles of all different " +
+             "shapes and sizes, with various colored liquids inside. " +
+             "The velvet barstool looks inviting."
+  },
+  shelves: {
+    name: "shelves",
+    aliases: ["shelf", "bottles", "bottle"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: [
+      "An assortment of glass bottles are strewn about the shelves, " +
+      "each containing various levels of liquid in all different " +
+      "colors and shades. They don't all appear to be alcohol.",
+      "There is one bottle alone on the top shelf, with a glowing " +
+      "blue liquid inside it. You don't see any way to reach it."
+    ]
+  },
+  barstool: {
+    name: "barstool",
+    aliases: ["stool"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: "A velvet barstool, worn soft with use."
+  },
+  fireplace: {
+    name: "fireplace",
+    aliases: ["fire", "hearth"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: "A fireplace built from red brick. The calm fire warms " +
+             "the room."
+  },
+  west_door: {
+    name: "door",
+    take: false,
+    fixedIn: "west_wing",
+    examine: function () {
+      if (state.unlocked.includes("west_wing:west")) {
+        return "The door stands unlocked.";
+      }
+      if (inInventory("metal_key")) {
+        return "The door is locked, but the metal key should fit.";
+      }
+      return "This door is locked and you don't have the right key.";
+    }
+  },
+  metal_key: {
+    name: "metal key",
+    take: true,
+    startsIn: null,  // inside the bar safe — found by opening it
+                     // with the pool break's numbers, read as letters
+    examine: "A plain metal key. It is cold to the touch."
+  },
+
+  // ---- the long hallway ----
+  murals: {
+    name: "murals",
+    aliases: ["mural", "paintings"],
+    take: false,
+    fixedIn: "long_hallway",
+    examine: "The first mural depicts a grand castle carved from an " +
+             "enormous crystal floating in space. The second mural " +
+             "depicts an empty desert. The third mural depicts an " +
+             "endless ocean dominated by a gold-tipped glass pyramid " +
+             "perched atop its waves."
+  },
+  busts: {
+    name: "busts",
+    aliases: ["bust"],
+    take: false,
+    fixedIn: "long_hallway",
+    examine: "The first bust depicts a figure with a long beard, " +
+             "wearing a hood that obscures most of his face. The " +
+             "second bust is broken. The third bust depicts a bearded " +
+             "man with a mechanical apparatus attached to his head, " +
+             "obscuring most of his face."
   }
   // note: the bed is only implied by the room's name — it is not an
   // interactable object and has no entry here
@@ -1384,6 +1601,17 @@ const NOTES = {
       "But what if I don't like myself?",
       "I guess I'll just have to be okay with that.",
       "Yeah. I'm okay with that.\u201D"
+    ]
+  },
+  nts2: {
+    name: "Note-to-Self 2",
+    // hidden under a tablecloth in the west wing
+    foundWith: "tablecloth",
+    text: [
+      "\u201CWhat does it mean to be a person?",
+      "What if I wasn't a person?",
+      "Maybe I'm not. How would I ever know?",
+      "Would you?\u201D"
     ]
   }
 };
@@ -2290,6 +2518,8 @@ const state = {
   drawerChoice: null, // while set: a drawer question is pending { room, piece }
   path: [],        // rooms visited, so "go back" can retrace
   painting: false, // while true: typed input is a painting subject
+  safePrompt: false, // while true: typed input is a safe combination attempt
+  drinkDrain: 0,   // coherence the bar's drink is holding; crawls back 1/turn
   drawerNotes: {}, // sticky random note placements: { "room:furn": drawer# }
   drawerLoot: {},  // sticky random loot in searchables: key -> item id | null
   turns: 0,        // global turn counter (meditation cooldowns, etc.)
@@ -2563,6 +2793,7 @@ function enterRoom(id) {
   state.roomId = id;
   if (Math.round(resonance()) !== resBefore) renderStats();
   state.painting = false; // leaving the studio puts the brush down
+  state.safePrompt = false; // and away from the safe's combination lock
   setAt(null);             // entering a room puts you in the middle of it
   state.doorChoice = null; // and away from any numbered-door choice
   state.drawerChoice = null; // and away from any pending drawer question
@@ -3824,6 +4055,11 @@ function enemyTurn() {
    then the field's answer. Every player action costs a turn, a
    failed cast included: the field does not wait. */
 function runTurn(playerAction) {
+  // the bar's drink wears off a point at a time, one turn at a time
+  if (state.drinkDrain > 0) {
+    state.drinkDrain--;
+    adjustCP(1);
+  }
   if (state.playerSkip) {
     state.playerSkip = false;
     say("Your field is locked — your turn passes.", "system");
@@ -3864,6 +4100,7 @@ function reincarnate() {
   state.pendingHold = null;
   state.cp = 50;      // awareness gathers back to its starting point
   state.ap = 0;
+  state.drinkDrain = 0;   // the drink does not follow you back
   state.heldFortifyAP = 0;
   // death strips what you were holding; it stays in your inventory
   state.hands.left = null;
@@ -4675,6 +4912,43 @@ function examineHere(item) {
   });
 }
 
+/* ---------- the west wing: pool break and the bar safe ---------- */
+// the break happens once: seven balls pocketed, their numbers —
+// read as letters (1 = A, 2 = B...) — spell the safe's combination.
+// Afterward the table only lists the balls left scattered on it.
+function poolBreak() {
+  if (state.flags.poolBroken) {
+    return "The remaining balls lie scattered about the table: " +
+           "2, 3, 6, 8, 10, 11, 13, 15.";
+  }
+  state.flags.poolBroken = true;
+  return [
+    "You arrange all 15 balls into the triangle rack and align it " +
+    "into place. You set the triangle aside, and pick up the pool " +
+    "cue. You line it up and take your shot.",
+    "To your surprise, you manage to pocket 7 balls in a single " +
+    "strike: 1, 12, 9, 7, 14, 5, 4"
+  ];
+}
+
+function safeAttempt(input) {
+  const guess = input.replace(/[^a-z]/g, "");
+  if (guess === "aligned") {
+    state.safePrompt = false;
+    state.flags.safeOpened = true;
+    paragraphs([
+      "You input the letters and hear a click. You turn the lever " +
+      "and the safe opens with ease. Inside is a metal key with a " +
+      "note attached to it — it reads:",
+      "[The note's text is still to be written.]"
+    ], "system");
+    takeItem("metal_key");
+    say("You have found an item: Metal Key.", "system");
+    return;
+  }
+  say("You input the letters and nothing happens.", "system");
+}
+
 function interpretNatural(clean, words) {
   const out = res => { if (res) paragraphs(res, "system"); return true; };
 
@@ -4698,6 +4972,93 @@ function interpretNatural(clean, words) {
       /\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
       /\b(door|key|knob|handle)\b/.test(clean)) {
     return out(tryExit("e"));
+  }
+
+  // ---- the west wing: bar, fireplace, pool, safe, door ----
+  if (state.roomId === "west_wing") {
+    // north to the fireplace, south to the bar: within-room approaches
+    if (/^(go |walk |head )?(north|n)$/.test(clean)) {
+      examineHere("fireplace");
+      return true;
+    }
+    if (/^(go |walk |head )?(south|s)$/.test(clean) ||
+        /^(go|walk|head) (to|over to) (the )?bar$/.test(clean)) {
+      examineHere("bar");
+      return true;
+    }
+    // behind / under the bar: the safe is tucked in the corner
+    if (/\b(behind|under|beneath)\b.*\bbar\b/.test(clean) ||
+        /\bbar\b.*\b(behind|under|beneath)\b/.test(clean)) {
+      state.flags.safeFound = true;
+      setAt("bar");
+      return out("You step around to the other side of the bar. " +
+                 "Under the bar are open cabinets filled with empty " +
+                 "bottles and glasses. Tucked in the corner is a " +
+                 "metal safe.");
+    }
+    // the safe: inspecting or opening it starts the combination prompt
+    if (/\bsafe\b/.test(clean) &&
+        /\b(examine|inspect|look|study|check|x|open|unlock|use|try)\b/.test(clean)) {
+      if (!state.flags.safeFound) return out("You don't see that here.");
+      if (state.flags.safeOpened) {
+        return out("The safe stands open. It is empty.");
+      }
+      state.safePrompt = true;
+      return out("The safe has a combination lock that uses letters " +
+                 "instead of numbers. You need to arrange 7 letters " +
+                 "in the correct order to unlock it.");
+    }
+    // sit at the bar and have a drink: it tilts the world — coherence
+    // dips, then crawls back a point a turn (see runTurn)
+    if (/\b(sit|seat)\b.*\b(bar|barstool|stool)\b/.test(clean) ||
+        /\b(have|take|get|pour) (a )?drink\b/.test(clean) ||
+        clean === "drink" ||
+        /\buse (the )?(barstool|stool)\b/.test(clean)) {
+      setAt("barstool");
+      recordExamined("barstool");
+      const drained = Math.min(noise(3), state.cp);
+      state.drinkDrain += drained;
+      adjustCP(-drained);
+      return out("You take a seat and pop the cork off of the bottle. " +
+                 "The alcohol hits your nose instantly, carrying a " +
+                 "smoky aroma with vanilla undertones. You pour some " +
+                 "into the glass, and take a drink. It bites the back " +
+                 "of your throat on the way down. The world tilts " +
+                 "slightly around you.");
+    }
+    // play pool / arrange the balls: the break
+    if (/\bplay pool\b/.test(clean) ||
+        /\barrange\b.*\bballs?\b/.test(clean)) {
+      examineHere("balls");
+      return true;
+    }
+    // lift / remove the tablecloth
+    if (/\b(remove|lift|raise|pull|move)\b.*\btablecloth\b/.test(clean)) {
+      examineHere("tablecloth");
+      return true;
+    }
+    // the west door
+    if (/\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
+        /\b(door|key|knob|handle)\b/.test(clean)) {
+      return out(tryExit("west"));
+    }
+  }
+
+  // ---- the long hallway: murals, busts, and the endless west ----
+  if (state.roomId === "long_hallway") {
+    if (/^(go |walk |head )?(north|n)$/.test(clean)) {
+      examineHere("murals");
+      return true;
+    }
+    if (/^(go |walk |head )?(south|s)$/.test(clean)) {
+      examineHere("busts");
+      return true;
+    }
+    // west stretches on — the maze beyond is not built yet, so the
+    // walk never arrives anywhere
+    if (/^(go |walk |head |continue )?(west|w)$/.test(clean)) {
+      return out("You continue walking down the hallway.");
+    }
   }
 
   // ---- the reading nook: books, the chair, the side table's drawer ----
@@ -4921,6 +5282,19 @@ function handleCommand(raw) {
                  "system");
     } else {
       return paintAttempt(input);
+    }
+  }
+
+  // while at the safe, typed input is a combination attempt
+  if (state.safePrompt) {
+    // some commands step away from the safe and are handled normally
+    if (/^(stop|done|never mind|n|s|e|w)$/.test(input) ||
+        /^(go )?(north|south|east|west|up|down)$/.test(input) ||
+        /^(leave|return|go back|back|look|look around)$/.test(input)) {
+      state.safePrompt = false;
+      // fall through to normal handling of that command
+    } else {
+      return safeAttempt(input);
     }
   }
 
@@ -5631,6 +6005,7 @@ function saveGame() {
       heldFortifyAP: state.heldFortifyAP,
       grimoire: state.grimoire,
       resDist: state.resDist,
+      drinkDrain: state.drinkDrain,
       resLock: state.resLock,
       examined: state.examined,
       clearedRooms: state.clearedRooms,
@@ -5684,6 +6059,7 @@ function loadGame() {
     state.ap = (typeof s.ap === "number") ? s.ap : 0;
     state.grimoire = s.grimoire || [];
     state.resDist = s.resDist || 0;
+    state.drinkDrain = s.drinkDrain || 0;
     state.heldFortifyAP = (typeof s.heldFortifyAP === "number") ? s.heldFortifyAP : 0;
     // old saves have no bonus field: a crystal already held fortifies on load
     if (s.heldFortifyAP === undefined) {
