@@ -59,3 +59,6 @@ The west wing chairs have their own examine, and the safe holds more than the ke
 
 ## v0.4.0
 A door in the west wing answers to being opened by name, and the room holds one more secret.
+
+## v0.4.1
+Each spagyric is its own item; finding one never cancels another.
