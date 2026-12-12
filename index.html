@@ -490,7 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.4.0</div>
+  <div id="titleversion">v0.4.1</div>
 </div>
 <div id="app">
   <header>
@@ -1207,6 +1207,19 @@ const ITEMS = {
     startsIn: "east_wing_nook",  // hidden in the side table's drawer
     hidden: true,                // never takeable until the drawer is opened
     gate: () => openNookDrawer(), // "take spagyric" routes through the drawer
+    examine: "A small glass vial of pale liquid, warm to the touch.",
+    spagyric: { // consumable: one use, then gone
+      cp: 20,   // base recovery; field noise applies
+      text: "You drink the spagyric and feel your awareness return " +
+            "to clarity."
+    }
+  },
+  spagyric_clarity_west: {
+    name: "Spagyric of Clarity",
+    take: true,
+    startsIn: "west_wing",  // hidden under the tables
+    hidden: true,           // found by looking under the tables
+    noClear: true,          // unhinted: never gates the room clear
     examine: "A small glass vial of pale liquid, warm to the touch.",
     spagyric: { // consumable: one use, then gone
       cp: 20,   // base recovery; field noise applies
@@ -2043,17 +2056,17 @@ const TRIGGERS = {
     (state.roomId === "east_wing_nook")
       ? openNookDrawer()
       : (handleDrawers(["open", "drawer"]), null), // other rooms keep their drawers
-  "use spagyric": () => useSpagyric("spagyric_clarity"),
-  "use the spagyric": () => useSpagyric("spagyric_clarity"),
-  "use spagyric of clarity": () => useSpagyric("spagyric_clarity"),
-  "drink spagyric": () => useSpagyric("spagyric_clarity"),
-  "drink the spagyric": () => useSpagyric("spagyric_clarity"),
-  "drink spagyric of clarity": () => useSpagyric("spagyric_clarity"),
-  "drink the spagyric of clarity": () => useSpagyric("spagyric_clarity"),
-  "drink clarity": () => useSpagyric("spagyric_clarity"),
-  "use clarity": () => useSpagyric("spagyric_clarity"),
-  "drink vial": () => useSpagyric("spagyric_clarity"),
-  "use vial": () => useSpagyric("spagyric_clarity"),
+  "use spagyric": () => useSpagyric("clarity"),
+  "use the spagyric": () => useSpagyric("clarity"),
+  "use spagyric of clarity": () => useSpagyric("clarity"),
+  "drink spagyric": () => useSpagyric("clarity"),
+  "drink the spagyric": () => useSpagyric("clarity"),
+  "drink spagyric of clarity": () => useSpagyric("clarity"),
+  "drink the spagyric of clarity": () => useSpagyric("clarity"),
+  "drink clarity": () => useSpagyric("clarity"),
+  "use clarity": () => useSpagyric("clarity"),
+  "drink vial": () => useSpagyric("clarity"),
+  "use vial": () => useSpagyric("clarity"),
 
   // ---- the grimoire ----
   "take grimoire": () => findGrimoire(),
@@ -2364,9 +2377,12 @@ function openNookDrawer() {
 }
 
 /* consumables: spagyrics — one use, then gone */
-function useSpagyric(id) {
+function useSpagyric(hint) {
+  // each spagyric is its own item; use the held one that matches
+  const id = state.inventory.find(i => ITEMS[i].spagyric &&
+    (!hint || ITEMS[i].name.toLowerCase().includes(hint)));
+  if (!id) return "You don't have that.";
   const idx = state.inventory.indexOf(id);
-  if (idx < 0) return "You don't have that.";
   const sp = ITEMS[id].spagyric;
   state.inventory.splice(idx, 1);
   renderInventory();
@@ -5058,8 +5074,8 @@ function interpretNatural(clean, words) {
     }
     // under the tables: a spagyric of clarity, scripted here
     if (/\b(look|check|search|peek)\b.*\bunder\b.*\btables?\b/.test(clean)) {
-      if (!state.taken.includes("spagyric_clarity")) {
-        takeItem("spagyric_clarity");
+      if (!state.taken.includes("spagyric_clarity_west")) {
+        takeItem("spagyric_clarity_west");
         return out("You have found a spagyric of clarity.");
       }
       return out("There's nothing under the tables.");
