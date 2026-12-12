@@ -50,3 +50,6 @@ Room descriptions now change to reflect what you have already claimed, and the G
 
 ## v0.1.29
 Room descriptions now vary with the direction you enter from and reflect what you have already done in the room. Looking around reads as looking around, not re-entering. The title screen shows the version number.
+
+## v0.2.0
+The west wing is open.
