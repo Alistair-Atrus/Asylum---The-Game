@@ -1,0 +1,136 @@
+name: Announce Asylum update to Discord
+
+# Posts one Discord message per Asylum release.
+#
+# How it decides a release happened:
+#   A push to main that changes CHANGELOG.md, where the newest
+#   "## vX.Y.Z" section is a version that was not the newest
+#   section in the previous commit. The changelog is oldest-first,
+#   so the newest entry is the LAST section in the file.
+#   Editing an old entry, or fixing a typo in the current entry,
+#   does not re-announce.
+#
+# Required setup (once):
+#   1. In Discord, create a webhook in the announcements channel:
+#      Edit Channel -> Integrations -> Webhooks -> New Webhook -> Copy Webhook URL
+#   2. In this repo: Settings -> Secrets and variables -> Actions ->
+#      New repository secret, name DISCORD_WEBHOOK_URL, value = that URL.
+#      Never commit the webhook URL to the repo.
+#
+# Manual test: Actions tab -> this workflow -> Run workflow ->
+# tick "dry_run" to log the payload without posting to Discord.
+
+on:
+  push:
+    branches: [main]
+    paths: ["CHANGELOG.md"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Log the Discord payload instead of posting it"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Post newest changelog entry to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import urllib.request
+
+          GAME_URL = "https://alistair-atrus.github.io/Asylum---The-Game/"
+
+
+          def newest_entry(text):
+              # Sections look like "## v0.1.29\n<body...>" and the file is
+              # oldest-first, so the newest release is the last match.
+              matches = list(
+                  re.finditer(r"^##\s+(v[0-9][^\s]*)\s*\n(.*?)(?=^##\s+|\Z)",
+                              text, flags=re.MULTILINE | re.DOTALL)
+              )
+              if not matches:
+                  return None, None
+              last = matches[-1]
+              return last.group(1), last.group(2).strip()
+
+
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              version, body = newest_entry(f.read())
+
+          if not version:
+              sys.exit("No '## vX.Y.Z' section found in CHANGELOG.md; nothing to announce.")
+
+          # On a normal push, only announce when the newest version changed.
+          # Manual runs (workflow_dispatch) always announce, for testing.
+          if os.environ.get("EVENT_NAME") == "push":
+              try:
+                  previous = subprocess.run(
+                      ["git", "show", "HEAD^:CHANGELOG.md"],
+                      capture_output=True, text=True, check=True,
+                  ).stdout
+                  previous_version, _ = newest_entry(previous)
+              except subprocess.CalledProcessError:
+                  previous_version = None
+              if previous_version == version:
+                  print(f"Newest changelog version is still {version}; not a new release, skipping.")
+                  sys.exit(0)
+
+          description = body or "A new version of Asylum is live."
+          # Discord embed descriptions cap at 4096 characters.
+          if len(description) > 3900:
+              description = description[:3897].rstrip() + "..."
+          description += f"\n\n**[Play Asylum]({GAME_URL})**"
+
+          payload = {
+              "username": "Asylum",
+              # Changelog text can never ping @everyone or a role.
+              "allowed_mentions": {"parse": []},
+              "embeds": [
+                  {
+                      "title": f"Asylum {version} is live",
+                      "url": GAME_URL,
+                      "description": description,
+                      "color": 0xC9A227,
+                  }
+              ],
+          }
+
+          if os.environ.get("DRY_RUN") == "true":
+              print("Dry run, would POST:")
+              print(json.dumps(payload, indent=2))
+              sys.exit(0)
+
+          webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+          if not webhook:
+              sys.exit(
+                  "DISCORD_WEBHOOK_URL secret is not set. "
+                  "Add it in repo Settings -> Secrets and variables -> Actions."
+              )
+
+          request = urllib.request.Request(
+              webhook,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request) as response:
+              print(f"Discord responded {response.status}; announced Asylum {version}.")
+          PY
