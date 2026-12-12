@@ -56,3 +56,6 @@ The west wing is open.
 
 ## v0.3.0
 The west wing chairs have their own examine, and the safe holds more than the key.
+
+## v0.4.0
+A door in the west wing answers to being opened by name, and the room holds one more secret.
