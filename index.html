@@ -490,7 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.3.0</div>
+  <div id="titleversion">v0.4.0</div>
 </div>
 <div id="app">
   <header>
@@ -5056,10 +5056,18 @@ function interpretNatural(clean, words) {
       examineHere("tablecloth");
       return true;
     }
+    // under the tables: a spagyric of clarity, scripted here
+    if (/\b(look|check|search|peek)\b.*\bunder\b.*\btables?\b/.test(clean)) {
+      if (!state.taken.includes("spagyric_clarity")) {
+        takeItem("spagyric_clarity");
+        return out("You have found a spagyric of clarity.");
+      }
+      return out("There's nothing under the tables.");
+    }
     // the west door
     if (/\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
         /\b(door|key|knob|handle)\b/.test(clean)) {
-      return out(tryExit("west"));
+      return out(tryExit("w"));
     }
   }
 
