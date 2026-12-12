@@ -53,3 +53,6 @@ Room descriptions now vary with the direction you enter from and reflect what yo
 
 ## v0.2.0
 The west wing is open.
+
+## v0.3.0
+The west wing chairs have their own examine, and the safe holds more than the key.
