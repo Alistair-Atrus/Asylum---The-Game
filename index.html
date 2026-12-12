@@ -490,7 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.4.1</div>
+  <div id="titleversion">v0.5.0</div>
 </div>
 <div id="app">
   <header>
@@ -2139,6 +2139,7 @@ const TRIGGERS = {
 
   // ---- debug: learn every glyph at once ----
   "i am the sirius wizard": () => {
+    state.flags.grimoireFound = true;
     Object.keys(GLYPHS).forEach(id => {
       if (!state.grimoire.includes(id)) state.grimoire.push(id);
     });
@@ -2331,7 +2332,18 @@ function passageThrough() {
 /* the dark hallway: east from the east wing, lantern held. Without it,
    the first try is just a refusal; each try after that costs coherence,
    3 to start and 1 more every time */
+function lanternFallenBeyond() {
+  // a lantern shed at death in the dark offers just enough light
+  // to re-enter and retrieve it
+  return ["red_door_hall", "scrying_room"].includes(state.dropped.lantern);
+}
 function darkHallwayTry() {
+  if (!isHeld("lantern") && lanternFallenBeyond()) {
+    state.flags.hallwayPrompt = true;
+    return ["Your lantern lies somewhere in the darkness ahead. " +
+            "It offers just enough light to find your way back to it.",
+            "Keep going? (yes/no)"];
+  }
   if (!isHeld("lantern")) {
     const tries = state.flags.darkTries = (state.flags.darkTries || 0) + 1;
     if (tries > 1) adjustCP(-Math.max(1, noise(tries + 1)));
@@ -2347,7 +2359,7 @@ function darkHallwayTry() {
 }
 function hallwayYes() {
   state.flags.hallwayPrompt = false;
-  if (!isHeld("lantern")) return darkHallwayTry();
+  if (!isHeld("lantern") && !lanternFallenBeyond()) return darkHallwayTry();
   enterRoom("red_door_hall");
   return null;
 }
@@ -2544,6 +2556,7 @@ const state = {
   painting: false, // while true: typed input is a painting subject
   safePrompt: false, // while true: typed input is a safe combination attempt
   drinkDrain: 0,   // coherence the bar's drink is holding; crawls back 1/turn
+  dropped: {},     // itemId -> roomId where it lies (shed at death)
   drawerNotes: {}, // sticky random note placements: { "room:furn": drawer# }
   drawerLoot: {},  // sticky random loot in searchables: key -> item id | null
   turns: 0,        // global turn counter (meditation cooldowns, etc.)
@@ -2770,6 +2783,7 @@ function isSeated() {
 
 function itemsHere() {
   return Object.keys(ITEMS).filter(id => {
+    if (state.dropped[id] === state.roomId) return true;
     const it = ITEMS[id];
     if (it.take) return it.startsIn === state.roomId && !state.taken.includes(id);
     return it.fixedIn === state.roomId;
@@ -2830,6 +2844,18 @@ function enterRoom(id) {
   const desc = typeof r.desc === "function" ? r.desc() : r.desc;
   paragraphs(desc, "narration");
   const here = itemsHere(); // found only through the player's own eyes
+  // what death shed lies where it fell, in plain sight
+  const fallen = Object.keys(state.dropped)
+    .filter(id => state.dropped[id] === state.roomId);
+  if (fallen.length === 1) {
+    paragraphs("Your " + ITEMS[fallen[0]].name +
+               " lies here, where you fell.", "narration");
+  } else if (fallen.length > 1) {
+    const names = fallen.map(id => ITEMS[id].name);
+    paragraphs("Your belongings lie here, where you fell: " +
+               names.slice(0, -1).join(", ") + " and " +
+               names[names.length - 1] + ".", "narration");
+  }
   const npcNames = (r.npcs || []).map(nid => NPCS[nid] ? NPCS[nid].name : null)
                                  .filter(Boolean);
   if (npcNames.length) {
@@ -3736,6 +3762,19 @@ function checkCombatEnd() {
     state.playerSkip = false;
     state.lastCast = null;
     state.dead = true;
+    // what you hold does not follow you back: items in your hands
+    // lie where you fell, waiting to be retrieved; the pack stays
+    [state.hands.left, state.hands.right]
+      .filter(Boolean)
+      .forEach(id => {
+        state.dropped[id] = state.roomId;
+        state.inventory = state.inventory.filter(i => i !== id);
+      });
+    removeHeldFortify();
+    state.hands.left = null;
+    state.hands.right = null;
+    state.handStash = null;
+    renderInventory();
     setMusic(state.roomId); // combat is over: the mansion theme returns
     paragraphs("Your stream of coherence has been broken. Your " +
       "awareness disperses back into the field.", "narration");
@@ -4800,6 +4839,7 @@ function cheatGive(query) {
 function takeItem(id) {
   // an item can only ever be taken once — no duplicate inventory rows
   if (state.inventory.includes(id)) return;
+  delete state.dropped[id]; // picked back up from where it lay
   state.taken.push(id);
   state.inventory.push(id);
   adjustCP(noise(3)); // finding items steadies coherence
@@ -5551,6 +5591,15 @@ function handleCommand(raw) {
   }
 
   if (["take","get","grab","pick"].includes(verb)) {
+    // fallen belongings come back in one command: "take all"
+    if (/\b(all|belongings|everything)\b/.test(input)) {
+      const fallen = Object.keys(state.dropped)
+        .filter(id => state.dropped[id] === state.roomId);
+      if (!fallen.length) return say("There's nothing of yours here.", "system");
+      fallen.forEach(id => takeItem(id));
+      const names = fallen.map(id => ITEMS[id].name);
+      return paragraphs("Taken: [b]" + names.join("[/b], [b]") + "[/b].", "system");
+    }
     const item = findItem(words.slice(1));
     if (!item) return say("Take what?", "system");
     if (!itemsHere().includes(item)) {
@@ -6049,6 +6098,7 @@ function saveGame() {
       grimoire: state.grimoire,
       resDist: state.resDist,
       drinkDrain: state.drinkDrain,
+      dropped: state.dropped,
       resLock: state.resLock,
       examined: state.examined,
       clearedRooms: state.clearedRooms,
@@ -6103,6 +6153,7 @@ function loadGame() {
     state.grimoire = s.grimoire || [];
     state.resDist = s.resDist || 0;
     state.drinkDrain = s.drinkDrain || 0;
+    state.dropped = s.dropped || {};
     state.heldFortifyAP = (typeof s.heldFortifyAP === "number") ? s.heldFortifyAP : 0;
     // old saves have no bonus field: a crystal already held fortifies on load
     if (s.heldFortifyAP === undefined) {
