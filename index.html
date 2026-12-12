@@ -490,7 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.2.0</div>
+  <div id="titleversion">v0.3.0</div>
 </div>
 <div id="app">
   <header>
@@ -1439,12 +1439,20 @@ const ITEMS = {
   // ---- west wing ----
   tables: {
     name: "tables",
-    aliases: ["table", "chairs", "chair"],
+    aliases: ["table"],
     take: false,
     fixedIn: "west_wing",
     examine: "An ordinary wooden table with a white tablecloth. It " +
              "looks like it hasn't been touched in a long time. They " +
              "all look the same."
+  },
+  chairs: {
+    name: "chairs",
+    aliases: ["chair"],
+    take: false,
+    fixedIn: "west_wing",
+    examine: "Ordinary wooden chairs, pushed in around the tables. " +
+             "They all look the same."
   },
   tablecloth: {
     name: "tablecloth",
@@ -3371,9 +3379,11 @@ function attemptCast(id) {
 }
 
 function renderGrimoire() {
-  // the grimoire window is only reachable once the grimoire is found
+  // the grimoire window is only reachable once the grimoire itself
+  // is found — a glyph learned before then (the safe's burned
+  // paper) does not grant the grimoire, but waits inside it
   const btn = document.getElementById("grimbtn");
-  btn.style.display = state.grimoire.length ? "" : "none";
+  btn.style.display = state.flags.grimoireFound ? "" : "none";
   // rebuild all three category lists on every change
   Object.values(grimLists).forEach(l => { l.innerHTML = ""; });
   if (!state.grimoire.length) {
@@ -4944,6 +4954,15 @@ function safeAttempt(input) {
     ], "system");
     takeItem("metal_key");
     say("You have found an item: Metal Key.", "system");
+    paragraphs([
+      "An old piece of paper, burned around its edges. Drawn on it " +
+      "is a single glyph: 𐜄 (reco)."
+    ]);
+    learnGlyph("reco");
+    // cracking the combination steadies the field: coherence and
+    // alignment both rise
+    adjustCP(noise(10));
+    adjustAP(noise(15));
     return;
   }
   say("You input the letters and nothing happens.", "system");
