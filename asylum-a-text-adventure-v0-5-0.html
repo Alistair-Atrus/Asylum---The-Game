@@ -2369,14 +2369,6 @@ const TRIGGERS = {
   },
 
   // ---- debug: summon a full-strength Entity anywhere ----
-  // ---- debug: stand before the arched door, purple key in hand ----
-  "i am at the door": () => {
-    if (!state.maze) generateMaze();
-    if (!state.inventory.includes("purple_key")) takeItem("purple_key");
-    enterRoom(state.maze.exitCell);
-    return null;
-  },
-
   "face my fear": () => {
     if (state.enemy) return "There is already something facing you.";
     if (state.dead) return null;
