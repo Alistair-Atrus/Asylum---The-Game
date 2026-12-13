@@ -68,3 +68,6 @@ Death now leaves what you were holding where you fell. Return and take all to re
 
 ## v0.4.4
 The note in the safe can be read at last.
+
+## v0.5.0
+The long hallway now leads west into a maze.
