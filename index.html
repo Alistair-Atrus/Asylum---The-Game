@@ -490,7 +490,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.4.4</div>
+  <div id="titleversion">v0.5.0</div>
 </div>
 <div id="app">
   <header>
@@ -611,6 +611,13 @@
    ============================================================ */
 
 const GAME_TITLE = "Asylum: A Text Adventure"; // reserved for the future title screen
+
+/* The maze beyond the long hallway: randomly generated, different
+   every time the player walks west into it. Cells become rooms
+   (maze_x_y) built at generation time; the entrance is the east
+   edge's middle cell, and east from there returns to the hallway. */
+const MAZE_W = 7, MAZE_H = 7;
+const MAZE_ENTRANCE = "maze_" + (MAZE_W - 1) + "_" + Math.floor(MAZE_H / 2);
 
 const ROOMS = {
 
@@ -1076,6 +1083,9 @@ const ROOMS = {
                    "and white candlesticks as far as you can see.";
       const first = !state.flags.hallwaySeen;
       state.flags.hallwaySeen = true;
+      // waking here from the tea party: the wake line leads,
+      // the hallway follows
+      if (arrivalFrom === "tea_party") return [rest];
       // a fresh look around the room you're standing in
       if (!arrivalFrom) return [
         "You are in the long hallway. " + rest
@@ -1089,9 +1099,73 @@ const ROOMS = {
       ];
     },
     exits: {
-      east: { to: "west_wing" }   // back through the door
-      // west: the hallway stretches on — handled in interpretNatural
-      // until the maze beyond it is built
+      east: { to: "west_wing" },   // back through the door
+      // west: the hallway stretches on into the maze, generated
+      // fresh — different every time — as you step into it
+      west: {
+        to: MAZE_ENTRANCE,
+        onTry: () => { generateMaze(); return true; }
+      }
+    }
+  },
+
+  // beyond the maze's arched door; the scene and dialogue come later
+  tea_party: {
+    name: "The Tea Party",
+    desc: () => {
+      if (!state.flags.teaPartySeen) {
+        state.flags.teaPartySeen = true;
+        // the silence stretches — 33 seconds standing idle, the
+        // girls stare more; sitting or leaving cancels it
+        const stareToken = (state.flags.teaStareToken || 0) + 1;
+        state.flags.teaStareToken = stareToken;
+        setTimeout(() => {
+          if (state.roomId === "tea_party" &&
+              !state.flags.teaSeated &&
+              state.flags.teaStareToken === stareToken &&
+              !state.flags.teaGirlsStare) {
+            state.flags.teaGirlsStare = true;
+            paragraphs("The girls stare at you more.", "narration");
+          }
+        }, 33000);
+        return [
+          "You unlock the door with the purple key and step inside.",
+          "You find yourself in the midst of a tea party being held " +
+          "by a strange cast of characters. At the north end of the " +
+          "long table is a man in a tall hat. On the west side of " +
+          "the table sits a pair of twin sisters; children with long " +
+          "black hair. Someone in a bunny costume sits at the south " +
+          "end of the table, gesturing you towards the empty seat on " +
+          "the east side, placing you in the middle.",
+          "They're all staring at you, silent with anticipation."
+        ];
+      }
+      const cast = [];
+      if (!state.flags.teaHatmanGone) {
+        cast.push("the man in the tall hat sits at the north end " +
+                  "of the long table");
+      }
+      cast.push("the twin sisters on the west side");
+      if (!state.flags.teaBunnyGone) {
+        cast.push("the bunny costume at the south end");
+      }
+      const look = [
+        "You are at the tea party. " +
+        cast.join(", ").replace(/^the/, "The") +
+        (state.flags.teaSeated
+          ? ". You sit in the east seat, in the middle."
+          : ". The empty seat on the east side is yours.")
+      ];
+      // coming back through the arched door reads as an arrival
+      if (arrivalFrom && arrivalFrom.startsWith("maze_")) {
+        return ["You step through the arched door."].concat(look);
+      }
+      return look;
+    },
+    exits: {
+      // west returns to the maze's exit cell; buildMazeRooms points
+      // it at the current maze
+      west: { to: MAZE_ENTRANCE }
     }
   }
 };
@@ -1568,6 +1642,22 @@ const ITEMS = {
                      // with the pool break's numbers, read as letters
     examine: "A plain metal key. It is cold to the touch."
   },
+  purple_key: {
+    name: "purple key",
+    take: true,
+    startsIn: null,  // dropped by the armored entity in the maze
+    examine: "A key of deep purple metal. It is warm to the touch."
+  },
+  shiel_armor: {
+    name: "⛉ armor",
+    aliases: ["armor", "armour", "shiel armor", "shiel"],
+    take: true,
+    startsIn: null,  // worn by the armored entity; yours once it falls
+    armor: true,     // worn, not held: a class of its own
+    negate: 5,       // incoming damage negated while worn
+    examine: "Polished steel armor, its plates imprinted with ⛉ " +
+             "glyphs. Worn, it negates incoming damage."
+  },
 
   // ---- the long hallway ----
   murals: {
@@ -1895,6 +1985,127 @@ const DIALOGUES = {
         ]
       }
     }
+  },
+
+  // ---- the tea party: one chance with each of them ----
+  tea_bunny: {
+    first: "ask",
+    numbered: true,
+    replyClass: "speech",
+    nodes: {
+      ask: {
+        text: ["\u201CH-he... Hello...\u201D he stammers in a rather meek " +
+               "voice. \u201CUm... W-why are you h-he... here?\u201D"],
+        choices: [
+          { say: "I don't know",
+            reply: ["\u201CWell... That's to-t-t-t-too bad. Me " +
+                    "n-n-n-neither.\u201D",
+                    "He twitches a bit in his suit."],
+            onPick: () => { state.flags.teaTalkedBunny = true; },
+            end: true },
+          { say: "I was hoping you could tell me.",
+            reply: ["\u201CH-h-ho.. How the h-h-he...hell should I " +
+                    "know?\u201D",
+                    "He looks visibly frustrated."],
+            onPick: () => { state.flags.teaTalkedBunny = true; },
+            end: true },
+          { say: "Actually, I was going to ask you the same thing.",
+            reply: ["\u201CYou... W-wh-what? Nobody's ever... Nobody's " +
+                    "ev-v-ver asked that...b-b-be-before...\u201D",
+                    "He starts crying uncontrollably and runs out of " +
+                    "the room."],
+            onPick: () => {
+              state.flags.teaTalkedBunny = true;
+              state.flags.teaBunnyGone = true;
+            },
+            end: true }
+        ]
+      }
+    }
+  },
+
+  tea_twins: {
+    first: "ask",
+    numbered: true,
+    replyClass: "speech",
+    nodes: {
+      ask: {
+        text: ["The girls stare through you with their black eyes. " +
+               "They speak in unison: \u201CWhy are you here?\u201D"],
+        choices: [
+          { say: "I don't know",
+            reply: ["The girls laugh at you and go back to sipping " +
+                    "their tea."],
+            onPick: () => { state.flags.teaTalkedTwins = true; },
+            end: true },
+          { say: "I was hoping you could tell me.",
+            reply: ["\u201CWe can,\u201D says the one to your left. " +
+                    "\u201CBut only if you play tea party with " +
+                    "us!\u201D says the one to your right. \u201CPlease " +
+                    "stay and have tea with us?\u201D they ask you in " +
+                    "unison."],
+            onPick: () => { state.flags.teaTalkedTwins = true; },
+            next: "stay" },
+          { say: "Actually, I was going to ask you the same thing.",
+            reply: ["\u201CBecause you're here, silly!\u201D they say " +
+                    "laughing together as if it were the dumbest " +
+                    "question they'd ever heard."],
+            onPick: () => { state.flags.teaTalkedTwins = true; },
+            end: true }
+        ]
+      },
+      stay: {
+        text: [],
+        choices: [
+          { say: "Yes.",
+            reply: ["The girls cheer and clap their hands."],
+            onPick: () => { state.flags.teaTwinsAgreed = true; },
+            end: true }
+        ]
+      }
+    }
+  },
+
+  tea_hatman: {
+    first: "ask",
+    numbered: true,
+    replyClass: "speech",
+    nodes: {
+      ask: {
+        text: ["The shadow stares back at you in silence."],
+        choices: [
+          { say: "Why are you here?",
+            reply: ["The shadow man tips his hat at you, and leaves " +
+                    "the table."],
+            onPick: () => {
+              state.flags.teaTalkedHatman = true;
+              state.flags.teaHatmanGone = true;
+              paragraphs(state.flags.teaBunnyGone
+                ? "You are now sitting alone with the twin " +
+                  "black-eyed girls watching you eagerly from " +
+                  "across the table."
+                : "You are now sitting alone with the twins and " +
+                  "the bunny man.", "narration");
+            },
+            end: true },
+          { say: "Why am I here?",
+            reply: ["The shadow man leans forward and whispers to " +
+                    "you: \u201C◌ 🜚 ☽ ⧉ 🜄\u201D before disappearing " +
+                    "into the field."],
+            onPick: () => {
+              state.flags.teaTalkedHatman = true;
+              state.flags.teaHatmanGone = true;
+              paragraphs(state.flags.teaBunnyGone
+                ? "You are now sitting alone with the twin " +
+                  "black-eyed girls watching you eagerly from " +
+                  "across the table."
+                : "You are now sitting alone with the twins and " +
+                  "the bunny man.", "narration");
+            },
+            end: true }
+        ]
+      }
+    }
   }
 };
 
@@ -1979,15 +2190,15 @@ const TRIGGERS = {
   "get up": () => standUp(),
   "get out of the chair": () => standUp(),
   "get up from the chair": () => standUp(),
-  "sit": () => sitChair(),
-  "sit down": () => sitChair(),
+  "sit": () => (state.roomId === "tea_party") ? teaSit() : sitChair(),
+  "sit down": () => (state.roomId === "tea_party") ? teaSit() : sitChair(),
   "sit in chair": () => sitChair(),
   "sit in the chair": () => sitChair(),
   "sit on chair": () => sitChair(),
   "sit on the chair": () => sitChair(),
   "use chair": () => sitChair(),
   "use the chair": () => sitChair(),
-  "take a seat": () => sitChair(),
+  "take a seat": () => (state.roomId === "tea_party") ? teaSit() : sitChair(),
   "take a seat in the chair": () => sitChair(),
   "sit down and read a book": () =>
     (state.roomId === "east_wing_nook")
@@ -2158,6 +2369,14 @@ const TRIGGERS = {
   },
 
   // ---- debug: summon a full-strength Entity anywhere ----
+  // ---- debug: stand before the arched door, purple key in hand ----
+  "i am at the door": () => {
+    if (!state.maze) generateMaze();
+    if (!state.inventory.includes("purple_key")) takeItem("purple_key");
+    enterRoom(state.maze.exitCell);
+    return null;
+  },
+
   "face my fear": () => {
     if (state.enemy) return "There is already something facing you.";
     if (state.dead) return null;
@@ -2543,6 +2762,8 @@ const state = {
   firstRoom: "mansion_atrium",   // <- where the game starts
   inventory: [],
   hands: { left: null, right: null }, // item ids held in each hand
+  worn: null,      // armor worn on the body, not held in a hand
+  dropped: {},     // itemId -> roomId where it lies (armor shed at death)
   handStash: null,   // what the left hand held before combat drew the grimoire
   pendingHold: null, // equip prompt: { stage: "hand"|"replace", item, hand }
   taken: [],       // item ids picked up
@@ -2556,7 +2777,7 @@ const state = {
   painting: false, // while true: typed input is a painting subject
   safePrompt: false, // while true: typed input is a safe combination attempt
   drinkDrain: 0,   // coherence the bar's drink is holding; crawls back 1/turn
-  dropped: {},     // itemId -> roomId where it lies (shed at death)
+  maze: null,      // the current maze's walls, while one exists
   drawerNotes: {}, // sticky random note placements: { "room:furn": drawer# }
   drawerLoot: {},  // sticky random loot in searchables: key -> item id | null
   turns: 0,        // global turn counter (meditation cooldowns, etc.)
@@ -2806,6 +3027,11 @@ function enterRoom(id) {
   if (prevRoomId && prevRoomId !== id) {
     state.path.push(prevRoomId);
     state.flags.seatedAt = null; // leaving the room means getting up
+    if (id !== "tea_party") {
+      state.flags.teaSeated = false;
+      // leaving cancels the girls' stare
+      state.flags.teaStareToken = (state.flags.teaStareToken || 0) + 1;
+    }
     const firstVisit = !state.visited.includes(id);
     // a room with a single exit can only ever be left the one way —
     // forced movement is never punished. Otherwise, excessive looping
@@ -2814,7 +3040,9 @@ function enterRoom(id) {
     const prevRoom = ROOMS[prevRoomId];
     const forcedExit = prevRoom &&
       Object.keys(prevRoom.exits || {}).length === 1;
-    if (!firstVisit && !forcedExit) {
+    // maze cells are exempt: backtracking is how a maze is walked,
+    // and each generation is a new maze anyway
+    if (!firstVisit && !forcedExit && !id.startsWith("maze_")) {
       if (!state.revisited.includes(id)) state.revisited.push(id);
       const count = state.revisitCounts[id] = (state.revisitCounts[id] || 0) + 1;
       if (count >= 3) {
@@ -2827,6 +3055,11 @@ function enterRoom(id) {
     }
   }
   if (!state.visited.includes(id)) state.visited.push(id);
+  // maze paintings count real arrivals, not looks
+  if (state.maze && prevRoomId && prevRoomId !== id &&
+      id.startsWith("maze_")) {
+    state.maze.visits[id] = (state.maze.visits[id] || 0) + 1;
+  }
   const resBefore = Math.round(resonance());
   state.roomId = id;
   if (Math.round(resonance()) !== resBefore) renderStats();
@@ -2863,6 +3096,25 @@ function enterRoom(id) {
   }
   updateCompass();
   setMusic(id);
+  // the maze's own accounts: the hunt may catch you in any cell,
+  // and leaving the armor's junction is what starts it
+  if (state.maze && prevRoomId && prevRoomId !== id) {
+    if (id.startsWith("maze_") && state.maze.hunt &&
+        !state.enemy && !state.dead && Math.random() < 0.2) {
+      // it catches you here — but the spawn itself waits until the
+      // turn ends (randomEncounterCheck), like any other encounter,
+      // so it does not act on the turn it appears
+      state.maze.huntSpawnPending = true;
+    }
+    if (prevRoomId === state.maze.armorCell && !state.maze.armorGone &&
+        !state.flags.armoredDefeated &&
+        (id.startsWith("maze_") || id === "long_hallway")) {
+      state.maze.armorGone = true;
+      state.maze.hunt = true;
+      paragraphs("You think you might have seen the suit of armor " +
+                 "move as you turned around.", "narration");
+    }
+  }
   // itemless rooms are engaged by walking through them
   checkRoomCleared(id);
 }
@@ -3646,7 +3898,8 @@ function spawnEntity(opts) {
     "to wisps of black smoke pooling together and coalescing into " +
     "a vaguely humanoid form that shifts and shimmers like liquid."
   ];
-  paragraphs(arrival[Math.floor(Math.random() * arrival.length)],
+  paragraphs(o.arrival ||
+             arrival[Math.floor(Math.random() * arrival.length)],
              "narration");
   say("You have encountered an [b]" + (o.name || "Entity") + "[/b].",
       "system");
@@ -3656,12 +3909,49 @@ function spawnEntity(opts) {
     ap: (o.ap !== undefined) ? o.ap : 0,
     cap: (o.cap !== undefined) ? o.cap : 25,
     glyphs: o.glyphs || ["khal"],
+    armor: o.armor || 0,   // flat damage negation (shiel-imprinted)
+    boss: o.boss || null,
     skipTurn: false,
     ward: false
   };
   setMusic("_combat"); // combat music starts the moment the fight does
   drawGrimoire();
   say("— Your turn —", "system");
+}
+
+/* the maze's mini-boss: the suit of armor, walking. Its plates are
+   imprinted with shiel glyphs that negate incoming damage by 5. */
+function spawnArmoredEntity() {
+  spawnEntity({
+    name: "Armored Entity",
+    cp: 50, ap: 50, cap: 50,
+    glyphs: ["khal", "rewe", "shiel", "tempo", "zhahd", "karm"],
+    armor: 5,
+    boss: "armored",
+    arrival: "You are startled by the sound of metal scraping " +
+             "behind you. You turn around and find the " +
+             "suit of armor from before standing in front of you, " +
+             "with nothing but darkness between the slits in its " +
+             "mask. The spaces between the plates spark with the " +
+             "shadows of ⛉ glyphs reflecting on the polished steel."
+  });
+}
+
+/* damage through armor: shiel-imprinted plates negate a flat 5,
+   whichever side of the fight they are on */
+function hurtEnemy(en, dmg) {
+  const dealt = Math.max(0, dmg - (en.armor || 0));
+  en.cp = Math.max(0, en.cp - dealt);
+  return dealt;
+}
+function wornArmorNegate() {
+  const it = state.worn && ITEMS[state.worn];
+  return (it && inInventory(state.worn) && it.negate) || 0;
+}
+function hurtPlayer(dmg) {
+  const dealt = Math.max(0, dmg - wornArmorNegate());
+  adjustCP(-dealt);
+  return dealt;
 }
 
 function recordCast(caster, id) {
@@ -3674,6 +3964,16 @@ function recordCast(caster, id) {
    the more the field leaks in. Encounters only reach the player
    after the grimoire is found. */
 function randomEncounterCheck() {
+  // the armored entity's hunt resolves here, after the player's
+  // turn, so it never acts on the turn it catches you
+  if (state.maze && state.maze.huntSpawnPending) {
+    state.maze.huntSpawnPending = false;
+    if (!state.enemy && !state.dead &&
+        state.roomId.startsWith("maze_")) {
+      spawnArmoredEntity();
+      return;
+    }
+  }
   if (!state.flags.grimoireFound) return;
   if (state.enemy || state.dead || state.meditating) return;
   // never mid-interaction: painting, a door choice, a conversation
@@ -3746,12 +4046,24 @@ function checkCombatEnd() {
   if (en.cp <= 0) {
     say("The Entity has lost its stream of coherence and returned " +
         "to the field.", "system");
+    const wasArmored = en.boss === "armored";
     state.enemy = null;
     state.ward = false;
     state.playerSkip = false;
     state.lastCast = null;
     stowGrimoire();
     setMusic(state.roomId); // combat is over: the mansion theme returns
+    if (wasArmored) {
+      // the hunt ends: the armor is yours, and it was carrying a key
+      state.flags.armoredDefeated = true;
+      if (state.maze) state.maze.hunt = false;
+      paragraphs("The armor collapses, empty. Its plates are still " +
+                 "warm, the ⛉ glyphs dimming to embers.", "narration");
+      takeItem("shiel_armor");
+      say("You have found an item: ⛉ Armor.", "system");
+      takeItem("purple_key");
+      say("You have found an item: Purple Key.", "system");
+    }
     return;
   }
   if (state.cp <= 0) {
@@ -3763,13 +4075,15 @@ function checkCombatEnd() {
     state.lastCast = null;
     state.dead = true;
     // what you hold does not follow you back: items in your hands
-    // lie where you fell, waiting to be retrieved; the pack stays
-    [state.hands.left, state.hands.right]
+    // and worn armor lie where you fell, waiting to be retrieved;
+    // the rest of your pack stays with you
+    [state.hands.left, state.hands.right, state.worn]
       .filter(Boolean)
       .forEach(id => {
         state.dropped[id] = state.roomId;
         state.inventory = state.inventory.filter(i => i !== id);
       });
+    state.worn = null;
     removeHeldFortify();
     state.hands.left = null;
     state.hands.right = null;
@@ -3794,15 +4108,17 @@ function castGlyphOnEnemy(id, mult) {
         break;
       }
       const dmg = noise(g.power * mult);
-      en.cp = Math.max(0, en.cp - dmg);
+      const dealt = hurtEnemy(en, dmg);
       if (g.apGain) adjustAP(noise(g.apGain)); // stacks on success
-      say(g.glyph + " The glyph lands — the Entity takes " + dmg +
-          " damage.", "system");
+      say(g.glyph + " The glyph lands — the Entity takes " + dealt +
+          " damage." +
+          (dealt < dmg ? " The armor negates " + (dmg - dealt) + "."
+                       : ""), "system");
       break;
     }
     case "archive": { // 𐜄 reco: catalog the enemy's last cast
       const drain = noise(g.power);
-      en.cp = Math.max(0, en.cp - drain);
+      const dealt = hurtEnemy(en, drain);
       if (state.lastCast && state.lastCast.caster === "enemy") {
         const glyphId = state.lastCast.id;
         if (glyphId === "telos") {
@@ -3817,8 +4133,9 @@ function castGlyphOnEnemy(id, mult) {
       } else {
         say("The archive finds no glyph to catalog.", "system");
       }
-      say("𐜄 drains " + drain + " coherence from the Entity.",
-          "system");
+      say("𐜄 drains " + dealt + " coherence from the Entity." +
+          (dealt < drain ? " The armor negates " + (drain - dealt) + "."
+                         : ""), "system");
       break;
     }
     case "reverse": { // ⇋ revé: turn the last cast glyph back
@@ -3826,9 +4143,11 @@ function castGlyphOnEnemy(id, mult) {
       if (lc && lc.caster === "enemy" &&
           GLYPHS[lc.id].effect === "attack") {
         const dmg = noise(GLYPHS[lc.id].power * mult);
-        en.cp = Math.max(0, en.cp - dmg);
+        const dealt = hurtEnemy(en, dmg);
         say("⇋ The reversal turns the glyph back — the Entity takes " +
-            dmg + " damage.", "system");
+            dealt + " damage." +
+            (dealt < dmg ? " The armor negates " + (dmg - dealt) + "."
+                         : ""), "system");
       } else {
         say("⇋ The reversal finds nothing to turn.", "system");
       }
@@ -3959,10 +4278,13 @@ function enemyApplyEffect(id, mult, apBefore) {
   switch (g.effect) {
     case "attack": { // ⟁ khal
       const dmg = noise(g.power * mult);
-      adjustCP(-dmg);
+      const dealt = hurtPlayer(dmg);
       if (g.apGain) en.ap = Math.min(en.cap, en.ap + noise(g.apGain));
-      say("The Entity casts " + g.glyph + ". You take " + dmg +
-          " damage. Coherence " + state.cp + "%.", "system");
+      say("The Entity casts " + g.glyph + ". You take " + dealt +
+          " damage." +
+          (dealt < dmg ? " Your armor negates " + (dmg - dealt) + "."
+                       : "") +
+          " Coherence " + state.cp + "%.", "system");
       break;
     }
     case "restore": // ✺ rewe
@@ -3972,7 +4294,7 @@ function enemyApplyEffect(id, mult, apBefore) {
       break;
     case "archive": { // 𐜄 reco: drains coherence, catalogs your glyph
       const drain = noise(g.power);
-      adjustCP(-drain);
+      const dealt = hurtPlayer(drain);
       if (state.lastCast && state.lastCast.caster === "player") {
         const seen = state.lastCast.id;
         if (seen === "telos") {
@@ -3984,7 +4306,9 @@ function enemyApplyEffect(id, mult, apBefore) {
               GLYPHS[seen].glyph + ".", "system");
         }
       }
-      say("𐜄 drains " + drain + " coherence from you.", "system");
+      say("𐜄 drains " + dealt + " coherence from you." +
+          (dealt < drain ? " Your armor negates " + (drain - dealt) + "."
+                         : ""), "system");
       break;
     }
     case "reverse": { // ⇋ revé: your last attack comes back
@@ -3992,9 +4316,11 @@ function enemyApplyEffect(id, mult, apBefore) {
       if (lc && lc.caster === "player" &&
           GLYPHS[lc.id].effect === "attack") {
         const dmg = noise(GLYPHS[lc.id].power * mult);
-        adjustCP(-dmg);
+        const dealt = hurtPlayer(dmg);
         say("⇋ The Entity turns your own glyph back — you take " +
-            dmg + " damage.", "system");
+            dealt + " damage." +
+            (dealt < dmg ? " Your armor negates " + (dmg - dealt) + "."
+                         : ""), "system");
       } else {
         say("⇋ The Entity's reversal finds nothing to turn.",
             "system");
@@ -4167,7 +4493,8 @@ function reincarnate() {
   state.ap = 0;
   state.drinkDrain = 0;   // the drink does not follow you back
   state.heldFortifyAP = 0;
-  // death strips what you were holding; it stays in your inventory
+  // death already shed everything carried where the player fell;
+  // the hands come back empty
   state.hands.left = null;
   state.hands.right = null;
   state.handStash = null;
@@ -4195,6 +4522,9 @@ function recordExamined(itemId) {
 }
 
 function checkRoomCleared(roomId) {
+  // maze cells never clear: the maze stays uncleared ground, so
+  // encounters can still find you and stillness stays risky
+  if (roomId.startsWith("maze_")) return;
   if (state.clearedRooms.includes(roomId)) return;
   const ids = Object.keys(ITEMS).filter(i =>
     !ITEMS[i].noClear &&
@@ -4377,6 +4707,8 @@ function approachTarget(words) {
    can call resetPools() from any item's onExamine or a TRIGGER. */
 function resetPools() {
   state.doorAssignments = {};
+  // reality shifts: the armored entity walks the maze again
+  state.flags.armoredDefeated = false;
 }
 
 /* ---------- inventory ---------- */
@@ -4461,13 +4793,19 @@ function renderInventory() {
 function buildItemRow(id) {
   const it = ITEMS[id];
   const li = document.createElement("li");
-  li.textContent = it.name + (handOf(id) ? " (" + handOf(id) + " hand)" : "");
+  li.textContent = it.name +
+    (handOf(id) ? " (" + handOf(id) + " hand)"
+                : state.worn === id ? " (worn)" : "");
   const nm = it.name.toLowerCase();
   let hint, run;
   if (it.spagyric) {
     hint = "Click to drink"; run = () => submitCommand("drink " + nm, false);
   } else if (it.incense) {
     hint = "Click to light"; run = () => submitCommand("light " + nm, false);
+  } else if (it.armor) {
+    hint = state.worn === id ? "Click to take off" : "Click to wear";
+    run = () => submitCommand(
+      (state.worn === id ? "remove " : "wear ") + nm, false);
   } else if (isHoldable(id)) {
     hint = handOf(id) ? "Click to put away" : "Click to hold in a hand";
     run = () => openHandPicker(id);
@@ -4643,13 +4981,52 @@ function grimoireBlock() {
 }
 function handsText() {
   const l = state.hands.left, r = state.hands.right;
-  if (!l && !r) return "Your hands are empty.";
+  const worn = state.worn
+    ? " You are wearing " + yourItem(state.worn) + "." : "";
+  if (!l && !r) return "Your hands are empty." + worn;
   if (l && r) return "You are holding " + yourItem(l) +
-    " in your left hand and " + yourItem(r) + " in your right hand.";
-  return l ? "You are holding " + yourItem(l) + " in your left hand. " +
+    " in your left hand and " + yourItem(r) + " in your right hand." +
+    worn;
+  return (l ? "You are holding " + yourItem(l) + " in your left hand. " +
              "Your right hand is empty."
            : "You are holding " + yourItem(r) + " in your right hand. " +
-             "Your left hand is empty.";
+             "Your left hand is empty.") + worn;
+}
+
+/* armor is worn on the body, not held in a hand: one suit at a time */
+function wearItem(id) {
+  if (!inInventory(id)) {
+    return say("You don't have " + theItem(id) + ".", "system");
+  }
+  if (!ITEMS[id].armor) {
+    return say("You can't wear " + theItem(id) + ".", "system");
+  }
+  if (state.worn === id) {
+    return say("You are already wearing " + yourItem(id) + ".", "system");
+  }
+  const old = state.worn;
+  state.worn = id;
+  renderInventory();
+  return say(old
+    ? "You take off " + yourItem(old) + " and put on " +
+      yourItem(id) + "."
+    : "You put on " + yourItem(id) + ".", "system");
+}
+function removeWorn(id) {
+  if (state.worn !== id) {
+    return say("You aren't wearing " + theItem(id) + ".", "system");
+  }
+  state.worn = null;
+  renderInventory();
+  return say("You take off " + yourItem(id) + ".", "system");
+}
+function wearCommand(words) {
+  const rest = words.slice(words[1] === "on" ? 2 : 1)
+    .filter(w => !["the", "a", "an", "my"].includes(w));
+  if (!rest.length) return say("Wear what?", "system");
+  const id = bestMatch(rest, state.inventory) || findItem(rest);
+  if (!id) return say("You don't have that.", "system");
+  return wearItem(id);
 }
 function startEquip(id, hand) {
   if (!inInventory(id)) {
@@ -4776,6 +5153,10 @@ function equipCommand(verb, words) {
   }
   const id = bestMatch(rest, state.inventory) || findItem(rest);
   if (!id) return say("You don't have that.", "system");
+  // armor is worn, not held: equip puts it on, unequip takes it off
+  if (ITEMS[id] && ITEMS[id].armor) {
+    return unequipVerb ? removeWorn(id) : wearItem(id);
+  }
   return unequipVerb ? unequip(id, hand) : startEquip(id, hand);
 }
 
@@ -5012,7 +5393,7 @@ function safeAttempt(input) {
     say("You have found an item: Metal Key.", "system");
     paragraphs([
       "An old piece of paper, burned around its edges. Drawn on it " +
-      "is a single glyph: 𐜄 (reco)."
+      "is a single glyph: 𐜄."
     ]);
     learnGlyph("reco");
     // cracking the combination steadies the field: coherence and
@@ -5022,6 +5403,209 @@ function safeAttempt(input) {
     return;
   }
   say("You input the letters and nothing happens.", "system");
+}
+
+/* ---------- the maze beyond the long hallway ---------- */
+// A perfect maze, carved fresh each time the player walks west
+// from the long hallway: every cell reachable, exactly one path
+// between any two cells, different every time. Cells become rooms
+// in ROOMS (maze_x_y) for as long as this maze exists. The deepest
+// cell holds the arched door; one junction holds a suit of armor
+// that does not stay a suit of armor.
+function generateMaze() {
+  // the previous maze, if any, is gone: its rooms and every record
+  // of walking it are cleared so nothing points at a stale cell
+  Object.keys(ROOMS).forEach(id => {
+    if (id.startsWith("maze_")) delete ROOMS[id];
+  });
+  state.path = state.path.filter(id => !id.startsWith("maze_"));
+  ["visited", "revisited", "clearedRooms", "clearedFirstTry"]
+    .forEach(k => {
+      state[k] = state[k].filter(id => !id.startsWith("maze_"));
+    });
+  ["revisitCounts", "loopHits", "examined"].forEach(k => {
+    Object.keys(state[k]).forEach(id => {
+      if (id.startsWith("maze_")) delete state[k][id];
+    });
+  });
+  // carve with a recursive backtracker from the entrance cell
+  const cells = [];
+  for (let y = 0; y < MAZE_H; y++) {
+    cells.push([]);
+    for (let x = 0; x < MAZE_W; x++) {
+      cells[y].push({ x, y, seen: false,
+                      walls: { n: true, s: true, e: true, w: true } });
+    }
+  }
+  const DIRS = [["n", 0, -1, "s"], ["s", 0, 1, "n"],
+                ["e", 1, 0, "w"], ["w", -1, 0, "e"]];
+  const start = cells[Math.floor(MAZE_H / 2)][MAZE_W - 1];
+  start.seen = true;
+  const stack = [start];
+  while (stack.length) {
+    const cur = stack[stack.length - 1];
+    const opts = DIRS.filter(([d, dx, dy]) => {
+      const nx = cur.x + dx, ny = cur.y + dy;
+      return nx >= 0 && nx < MAZE_W && ny >= 0 && ny < MAZE_H &&
+             !cells[ny][nx].seen;
+    });
+    if (!opts.length) { stack.pop(); continue; }
+    const [d, dx, dy, opp] = opts[Math.floor(Math.random() * opts.length)];
+    const next = cells[cur.y + dy][cur.x + dx];
+    cur.walls[d] = false;
+    next.walls[opp] = false;
+    next.seen = true;
+    stack.push(next);
+  }
+  const walls = cells.map(row => row.map(c => c.walls));
+  const cellId = (x, y) => "maze_" + x + "_" + y;
+  const openOf = (x, y) =>
+    ["n", "s", "e", "w"].filter(d => !walls[y][x][d]);
+  // the exit door waits in the deepest cell: farthest from the
+  // entrance by the only path there is
+  const dist = { [MAZE_ENTRANCE]: 0 };
+  const queue = [[MAZE_W - 1, Math.floor(MAZE_H / 2)]];
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    for (const [d, dx, dy] of DIRS) {
+      if (walls[y][x][d]) continue;
+      const nid = cellId(x + dx, y + dy);
+      if (dist[nid] === undefined) {
+        dist[nid] = dist[cellId(x, y)] + 1;
+        queue.push([x + dx, y + dy]);
+      }
+    }
+  }
+  const deepest = Math.max(...Object.values(dist));
+  const exitChoices = Object.keys(dist).filter(id => dist[id] === deepest);
+  const exitCell = exitChoices[Math.floor(Math.random() * exitChoices.length)];
+  // one junction guards a suit of armor — until the armored entity
+  // falls, after which the armor is the player's and no junction
+  // holds another
+  let armorCell = null;
+  if (!state.flags.armoredDefeated) {
+    let best = -1, choices = [];
+    for (let y = 0; y < MAZE_H; y++) {
+      for (let x = 0; x < MAZE_W; x++) {
+        const id = cellId(x, y);
+        if (id === MAZE_ENTRANCE || id === exitCell) continue;
+        const degree = openOf(x, y).length;
+        if (degree > best) { best = degree; choices = [id]; }
+        else if (degree === best) choices.push(id);
+      }
+    }
+    armorCell = choices[Math.floor(Math.random() * choices.length)];
+  }
+  // each cell keeps its own prose variant for the life of this maze
+  const variants = {};
+  for (let y = 0; y < MAZE_H; y++) {
+    for (let x = 0; x < MAZE_W; x++) {
+      variants[cellId(x, y)] = Math.floor(Math.random() * 2);
+    }
+  }
+  state.maze = {
+    w: MAZE_W, h: MAZE_H, walls,
+    exitCell, armorCell, variants,
+    visits: {},       // cellId -> times entered (the painting changes)
+    armorGone: false, // the suit of armor has left its junction
+    hunt: false       // the armored entity is hunting the player
+  };
+  buildMazeRooms();
+}
+
+// turn the saved walls into rooms — also how a loaded game
+// restores the maze it was saved inside
+function buildMazeRooms() {
+  if (!state.maze) return;
+  const { w, h, walls } = state.maze;
+  const DXY = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const id = "maze_" + x + "_" + y;
+      const exits = {};
+      const open = [];
+      for (const d of ["n", "s", "e", "w"]) {
+        if (!walls[y][x][d]) {
+          exits[d] = { to: "maze_" + (x + DXY[d][0]) + "_" + (y + DXY[d][1]) };
+          open.push(d);
+        }
+      }
+      const entrance = (x === w - 1 && y === Math.floor(h / 2));
+      if (entrance) exits.e = { to: "long_hallway" };
+      ROOMS[id] = {
+        name: "The Long Hallway",
+        desc: () => [mazeDesc(id, open, entrance)],
+        exits
+      };
+    }
+  }
+  // the tea party's way back points at this maze's exit cell
+  if (state.maze.exitCell) {
+    ROOMS.tea_party.exits = { w: { to: state.maze.exitCell } };
+  }
+}
+
+function mazeDesc(id, open, entrance) {
+  const NAME = { n: "north", s: "south", e: "east", w: "west" };
+  const dirs = open.map(d => NAME[d]);
+  const list = dirs.length <= 1 ? (dirs[0] || "")
+    : dirs.slice(0, -1).join(", ") + " and " + dirs[dirs.length - 1];
+  const maze = state.maze || {};
+  if (entrance) {
+    return "The long hallway gives way to a labyrinth of passages, " +
+           "red carpet and white candlesticks repeating in every " +
+           "direction. East leads back the way you came. Other " +
+           "passages lead " + list + ".";
+  }
+  if (id === maze.exitCell) {
+    return "The hallway ends at an old wooden door with an arched " +
+           "top. Intricate carvings of finely detailed vines crawl " +
+           "up and down the doorframe. There is a pleasant aroma " +
+           "coming from inside. Passages lead " + list + ".";
+  }
+  if (id === maze.armorCell && !maze.armorGone) {
+    return "The hallway splits off to the " + list + ", with a suit " +
+           "of armor guarding each junction.";
+  }
+  if (open.length === 1) {
+    // the painting changes on revisits: caterpillar, cocoon, butterfly
+    const seen = (maze.visits && maze.visits[id]) || 1;
+    const stage = seen >= 3 ? "butterfly" : seen === 2 ? "cocoon"
+                                                       : "caterpillar";
+    return "The hallway comes to an end. A painting of a " + stage +
+           " hangs on the wall, watching over the passage leading " +
+           "back " + list + ".";
+  }
+  const variant = (maze.variants && maze.variants[id]) || 0;
+  if (open.length === 2) {
+    return variant
+      ? "The hallway stretches on to the " + list + "."
+      : "The hallway continues. Passages lead " + list + ".";
+  }
+  return variant
+    ? "The hallway stretches on to the " + list + "."
+    : "The hallway branches off to the " + list + ", with every " +
+      "path a mirror of the last.";
+}
+
+function teaSit() {
+  if (state.flags.teaSeated) return "You are already seated.";
+  state.flags.teaSeated = true;
+  paragraphs([
+    "You walk around to the east end of the table and take the " +
+    "only vacant seat. You look at them all one by one, from " +
+    "left to right.",
+    "The man in the bunny costume sits to your left, fidgeting " +
+    "slightly in his suit. His paws rest on the table, wrapped " +
+    "around his cup as much as he can with the suit on. He " +
+    "looks anxious.",
+    "In front of you sit the twin sisters. Their skin is pale, " +
+    "and their eyes are black. The girl on the left wears a " +
+    "necklace of the moon, and the right one wears a sun.",
+    "To your right sits the shadow of a man with a tall hat. " +
+    "You can't make out any features."
+  ], "narration");
+  return null;
 }
 
 function interpretNatural(clean, words) {
@@ -5044,8 +5628,9 @@ function interpretNatural(clean, words) {
         "breathing, but has no movement in physical space.");
   }
   if (state.roomId === "red_door_hall" &&
-      /\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
-      /\b(door|key|knob|handle)\b/.test(clean)) {
+      ((/\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
+        /\b(door|key|knob|handle)\b/.test(clean)) ||
+       /^(enter|open|unlock|go through|step through|go in|step inside)$/.test(clean))) {
     return out(tryExit("e"));
   }
 
@@ -5121,13 +5706,152 @@ function interpretNatural(clean, words) {
       return out("There's nothing under the tables.");
     }
     // the west door
-    if (/\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
-        /\b(door|key|knob|handle)\b/.test(clean)) {
+    if ((/\b(open|unlock|enter|push|try|use|turn)\b/.test(clean) &&
+         /\b(door|key|knob|handle)\b/.test(clean)) ||
+        /^(enter|open|unlock|go through|step through|go in|step inside)$/.test(clean)) {
       return out(tryExit("w"));
     }
   }
 
-  // ---- the long hallway: murals, busts, and the endless west ----
+  // ---- inside the maze: the armor, and the arched door ----
+  if (state.roomId.startsWith("maze_") && state.maze) {
+    if (state.roomId === state.maze.armorCell &&
+        /\b(armor|armour)\b/.test(clean) &&
+        /^(inspect|examine|check|look at|study|x)\b/.test(clean) &&
+        !inInventory("shiel_armor")) {
+      paragraphs(state.maze.armorGone
+        ? "The suit of armor is gone."
+        : "A suit of armor made from polished steel. There doesn't " +
+          "seem to be anything special about it.", "narration");
+      return true;
+    }
+    if (state.roomId === state.maze.exitCell &&
+        (/\bdoor\b/.test(clean) ||
+         /^(enter|open|unlock|go through|step through|go in|step inside)$/.test(clean))) {
+      if (/^(open|unlock|enter|use|try|push|turn)\b/.test(clean)) {
+        if (!inInventory("purple_key") &&
+            !state.flags.mazeDoorUnlocked) {
+          return out("This door is locked and you don't have the " +
+                     "right key.");
+        }
+        state.flags.mazeDoorUnlocked = true;
+        enterRoom("tea_party");
+        return true;
+      }
+      if (/^(inspect|examine|check|look at|study|x)\b/.test(clean)) {
+        paragraphs("An old wooden door with an arched top. " +
+                   "Intricate carvings of finely detailed vines " +
+                   "crawl up and down the doorframe. There is a " +
+                   "pleasant aroma coming from inside.", "narration");
+        return true;
+      }
+    }
+  }
+  // ---- the tea party: sit, and one chance with each of them ----
+  if (state.roomId === "tea_party") {
+    if (/^(take a seat|take the seat|sit|sit down|sit at the table|have a seat)$/.test(clean)) {
+      const res = teaSit();
+      if (res) paragraphs(res, "system");
+      return true;
+    }
+    const talkVerb = /^(talk|talk to|speak|speak to|engage|engage with|address|ask)\b/.test(clean) ||
+      /^(left|right|front|center|centre|bunny|twins|twin|girls|girl|sisters|sister|hatman|hat man|shadow|tall hat)$/.test(clean);
+    if (talkVerb) {
+      if (!state.flags.teaSeated) {
+        return out("They stare at you, silent with anticipation.");
+      }
+      const refuse = () =>
+        out("\u201CThis person doesn't want to talk to you anymore.\u201D");
+      if (/\b(bunny|left)\b/.test(clean)) {
+        if (state.flags.teaBunnyGone) return out("He is gone.");
+        if (state.flags.teaTalkedBunny) return refuse();
+        startDialogue("tea_bunny");
+        return true;
+      }
+      if (/\b(twins|twin|girls|girl|sisters|sister|front|center|centre)\b/.test(clean)) {
+        // alone with the girls at last: the tea itself (once the
+        // hatman is gone and the table has been spoken with)
+        if (state.flags.teaHatmanGone &&
+            (state.flags.teaTalkedTwins || state.flags.teaTalkedBunny)) {
+          state.flags.teaWake = true;
+          const pardon = "\u201COh, pardon us,\u201D says the girl " +
+            "with the moon necklace. \u201CWe forgot your tea!\u201D " +
+            "they exclaim in unison.";
+          if (state.flags.teaBunnyGone) {
+            paragraphs([
+              pardon,
+              "The girls begin to move together in a choreographed " +
+              "dance, fetching the kettle, pouring your tea in a " +
+              "little porcelain cup, dropping in a cube of sugar, " +
+              "and sliding it over to you on a saucer in a " +
+              "mesmerizing display of fluidity that leaves you " +
+              "astounded. The hot tea touches your lips before you " +
+              "know it, and all your troubles fade away as you lose " +
+              "yourself in a tea party with the twins, dipping " +
+              "biscuits in your tea and singing half remembered " +
+              "childhood songs together like old friends."
+            ], "narration");
+          } else {
+            // variant: the bunny man is still at the table
+            paragraphs([
+              pardon,
+              "The girls begin to move together in a choreographed " +
+              "dance, fetching the kettle, pouring your tea in a " +
+              "little porcelain cup, dropping in a cube of sugar, " +
+              "and sliding it over to you on a saucer in a " +
+              "mesmerizing display of fluidity that leaves you " +
+              "astounded. To your left, the man in the bunny " +
+              "costume watches with his paws wrapped around his own " +
+              "cup, and when the girls refill it without being " +
+              "asked, he lets out a small, shaky laugh. The hot tea " +
+              "touches your lips before you know it, and all your " +
+              "troubles fade away as you lose yourself in a tea " +
+              "party with the twins and the bunny man, dipping " +
+              "biscuits in your tea and singing half remembered " +
+              "childhood songs together like old friends."
+            ], "narration");
+          }
+          return true;
+        }
+        if (state.flags.teaTalkedTwins) return refuse();
+        startDialogue("tea_twins");
+        return true;
+      }
+      if (/\b(hat|hatman|shadow|right)\b/.test(clean)) {
+        if (state.flags.teaHatmanGone) return out("He is gone.");
+        if (state.flags.teaTalkedHatman) return refuse();
+        startDialogue("tea_hatman");
+        return true;
+      }
+      return out("Talk to whom?");
+    }
+    // examining the cast and the table stays in this room
+    if (/^(examine|x|inspect|check|look at|study)\b/.test(clean)) {
+      if (/\b(bunny|left)\b/.test(clean)) {
+        return out(state.flags.teaBunnyGone
+          ? "He is gone."
+          : "A man in a bunny costume, fidgeting slightly in his " +
+            "suit. His paws rest on the table, wrapped around his cup.");
+      }
+      if (/\b(twins|twin|girls|girl|sisters|sister|necklace|moon|sun)\b/.test(clean)) {
+        return out("Their skin is pale, and their eyes are black. " +
+          "The girl on the left wears a necklace of the moon, and " +
+          "the right one wears a sun. They stare back at you.");
+      }
+      if (/\b(hat|hatman|shadow|right)\b/.test(clean)) {
+        return out(state.flags.teaHatmanGone
+          ? "He is gone."
+          : "The shadow of a man with a tall hat. You can't make " +
+            "out any features.");
+      }
+      if (/\b(table|tea|cup|cups|kettle|biscuits)\b/.test(clean)) {
+        return out("A long table set for tea.");
+      }
+    }
+  }
+
+  // ---- the long hallway: murals and busts (west is a real exit
+  // into the maze, so the compass lights it) ----
   if (state.roomId === "long_hallway") {
     if (/^(go |walk |head )?(north|n)$/.test(clean)) {
       examineHere("murals");
@@ -5136,11 +5860,6 @@ function interpretNatural(clean, words) {
     if (/^(go |walk |head )?(south|s)$/.test(clean)) {
       examineHere("busts");
       return true;
-    }
-    // west stretches on — the maze beyond is not built yet, so the
-    // walk never arrives anywhere
-    if (/^(go |walk |head |continue )?(west|w)$/.test(clean)) {
-      return out("You continue walking down the hallway.");
     }
   }
 
@@ -5319,6 +6038,22 @@ function handleCommand(raw) {
     return;
   }
 
+  // the tea party's fade: any input wakes you in the hallway
+  if (state.flags.teaWake) {
+    ["teaWake", "teaSeated", "teaTalkedBunny", "teaBunnyGone",
+     "teaTalkedTwins", "teaTwinsAgreed", "teaTalkedHatman",
+     "teaHatmanGone", "teaGirlsStare"].forEach(k => {
+      state.flags[k] = false;
+    });
+    enterRoom("long_hallway");
+    // the waking line leads, the hallway follows
+    const wake = document.createElement("p");
+    wake.className = "narration";
+    wake.textContent = "You wake up back at the beginning of the long hallway.";
+    storyEl.insertBefore(wake, storyEl.children[1] || null);
+    return;
+  }
+
   // death prompt: only yes or no matter
   if (state.dead) {
     if (input === "yes") return reincarnate();
@@ -5416,6 +6151,11 @@ function handleCommand(raw) {
     return handleCommand("open door " + input);
   }
 
+  // bare number opens that drawer in rooms that have drawers
+  if (/^\d+$/.test(input) && DRAWERS[state.roomId]) {
+    return handleDrawers(["open", "drawer", input]);
+  }
+
   // standing before numbered doors: turn back, or pick one
   if (state.doorChoice) {
     if (/^(turn (back|around)|leave|return|go back|back|north|go north|n)$/.test(input)) {
@@ -5437,10 +6177,25 @@ function handleCommand(raw) {
     return say("There is nowhere to go back to.", "system");
   }
 
-  // equipping: items are carried in the pack but held in a hand
+  // equipping: items are carried in the pack but held in a hand;
+  // armor is worn on the body instead
   if (["equip", "hold", "wield", "unequip", "unhold", "unwield", "lower",
        "stow"].includes(words[0])) {
     return equipCommand(words[0], words);
+  }
+  if (words[0] === "wear" || (words[0] === "put" && words[1] === "on")) {
+    return wearCommand(words);
+  }
+  if (words[0] === "remove" || (words[0] === "take" && words[1] === "off")) {
+    // claimed only when it names worn armor; otherwise it falls
+    // through ("remove tablecloth" and friends)
+    const rest = words.slice(words[0] === "take" ? 2 : 1)
+      .filter(w => !["the", "a", "an", "my"].includes(w));
+    const id = bestMatch(rest, state.inventory);
+    if (id && ITEMS[id].armor) return removeWorn(id);
+    if (!rest.length && state.worn && words[0] === "remove") {
+      return removeWorn(state.worn);
+    }
   }
   if (["hands", "held", "equipped"].includes(words[0]) && words.length === 1) {
     return say(handsText(), "system");
@@ -6080,6 +6835,8 @@ function saveGame() {
       // combat is never saved mid-fight: the grimoire goes back
       hands: { left: grimoireLocked() ? state.handStash : state.hands.left,
                right: state.hands.right },
+      worn: state.worn,
+      dropped: state.dropped,
       taken: state.taken,
       unlocked: state.unlocked,
       doorAssignments: state.doorAssignments,
@@ -6098,7 +6855,7 @@ function saveGame() {
       grimoire: state.grimoire,
       resDist: state.resDist,
       drinkDrain: state.drinkDrain,
-      dropped: state.dropped,
+      maze: state.maze,
       resLock: state.resLock,
       examined: state.examined,
       clearedRooms: state.clearedRooms,
@@ -6133,6 +6890,8 @@ function loadGame() {
     state.inventory = s.inventory || [];
     state.hands = { left: (s.hands && s.hands.left) || null,
                     right: (s.hands && s.hands.right) || null };
+    state.worn = s.worn || null;
+    state.dropped = s.dropped || {};
     state.pendingHold = null; // prompts are never restored
     state.handStash = null;
     state.taken = s.taken || [];
@@ -6153,7 +6912,8 @@ function loadGame() {
     state.grimoire = s.grimoire || [];
     state.resDist = s.resDist || 0;
     state.drinkDrain = s.drinkDrain || 0;
-    state.dropped = s.dropped || {};
+    state.maze = s.maze || null;
+    buildMazeRooms(); // restore the maze a mid-maze save was inside
     state.heldFortifyAP = (typeof s.heldFortifyAP === "number") ? s.heldFortifyAP : 0;
     // old saves have no bonus field: a crystal already held fortifies on load
     if (s.heldFortifyAP === undefined) {
