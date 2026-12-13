@@ -65,3 +65,6 @@ Each spagyric is its own item; finding one never cancels another.
 
 ## v0.4.3
 Death now leaves what you were holding where you fell. Return and take all to reclaim it.
+
+## v0.4.4
+The note in the safe can be read at last.
