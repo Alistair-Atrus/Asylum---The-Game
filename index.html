@@ -491,7 +491,7 @@
   <div id="titlehelp">Type "help" at any time for a guide to the commands.</div>
   <button id="dysbtn">Dyslexic mode: OFF</button>
   <button id="titleloadbtn" hidden>Load game</button>
-  <div id="titleversion">v0.5.0</div>
+  <div id="titleversion">v0.5.1</div>
   <div id="titlekofi"><a href="https://ko-fi.com/alistairatrus11" target="_blank" rel="noopener">Support on Ko-fi</a></div>
 </div>
 <div id="app">
@@ -4703,6 +4703,12 @@ function resetPools() {
   state.doorAssignments = {};
   // reality shifts: the armored entity walks the maze again
   state.flags.armoredDefeated = false;
+  // and the tea party is set anew, cast restored
+  ["teaWake", "teaSeated", "teaTalkedBunny", "teaBunnyGone",
+   "teaTalkedTwins", "teaTwinsAgreed", "teaTalkedHatman",
+   "teaHatmanGone", "teaGirlsStare"].forEach(k => {
+    state.flags[k] = false;
+  });
 }
 
 /* ---------- inventory ---------- */
