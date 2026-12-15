@@ -71,3 +71,6 @@ The note in the safe can be read at last.
 
 ## v0.5.0
 The long hallway now leads west into a maze.
+
+## v0.5.1
+The crystal ball sets more of the Mansion anew.
